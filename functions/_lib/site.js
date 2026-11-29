@@ -326,8 +326,9 @@ export const BOOKING_FLOW = `<div class="bk-flow ev-flow">
         </div>
         <div class="bk-field-row">
           <div class="bk-field">
-            <label for="bk-phone">Phone <span class="bk-optional">optional</span></label>
-            <input type="tel" id="bk-phone" name="phone" autocomplete="tel">
+            <label for="bk-phone">Mobile</label>
+            <input type="tel" id="bk-phone" name="phone" autocomplete="tel" required>
+            <span class="bk-hint">So we can reach you on the night.</span>
           </div>
           <div class="bk-field">
             <label for="bk-rego">Number plate</label>

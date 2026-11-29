@@ -214,6 +214,10 @@ const SALE_ERRORS: Record<string, { status: number; message: string }> = {
     status: 400,
     message: 'Please add your number plate — it is how we find you on the night.',
   },
+  PHONE_REQUIRED: {
+    status: 400,
+    message: 'Add a mobile number so we can reach you on the night.',
+  },
   SITE_NOT_CONFIRMED: {
     status: 409,
     message: 'That option has just come off sale. Pick again and we will find you a space nearby.',
@@ -292,6 +296,13 @@ serve('create-checkout', async (req) => {
   }
   if (!String(body.vehicle_rego ?? '').trim()) {
     return json({ error: SALE_ERRORS.PLATE_REQUIRED.message, code: 'PLATE_REQUIRED' }, 400)
+  }
+  // A call is what moves a car that is blocking someone in. Fewer than seven
+  // digits, once spaces, dashes and a leading + are gone, is not a number.
+  // Only online checkout asks: the gate's walk-up sale does not, because a
+  // warden may not have one to give.
+  if (String(body.phone ?? '').replace(/\D/g, '').length < 7) {
+    return json({ error: SALE_ERRORS.PHONE_REQUIRED.message, code: 'PHONE_REQUIRED' }, 400)
   }
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
     return json({ error: 'That email address does not look right' }, 400)

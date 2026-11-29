@@ -21,7 +21,7 @@ const checkout = (over = {}) => {
   made.push(rego);
   return callFn('create-checkout', {
     event_id: FIX.night, property_id: FIX.berm, tier_code: 'standard',
-    email: 'buyer.test@example.com', name: 'Test Buyer', vehicle_rego: rego, ...over,
+    email: 'buyer.test@example.com', name: 'Test Buyer', phone: '021 555 0142', vehicle_rego: rego, ...over,
   });
 };
 
@@ -35,6 +35,18 @@ test('checkout needs a number plate', async () => {
   const r = await checkout({ vehicle_rego: '' });
   assert.equal(r.status, 400);
   assert.equal(r.body.code, 'PLATE_REQUIRED');
+});
+
+// A phone call is what moves a car that is blocking someone in, so the
+// online checkout will not take a booking without a number we can ring.
+// Fewer than seven digits, once the spaces and dashes are gone, is no number.
+test('checkout without a phone is refused', async () => {
+  for (const phone of ['', '12', '--  --', undefined]) {
+    const r = await checkout({ phone });
+    assert.equal(r.status, 400, `phone ${JSON.stringify(phone)}: ${r.text}`);
+    assert.equal(r.body.code, 'PHONE_REQUIRED');
+    assert.equal(r.body.error, 'Add a mobile number so we can reach you on the night.');
+  }
 });
 
 test('checkout will not sell a space held for the gate', async () => {

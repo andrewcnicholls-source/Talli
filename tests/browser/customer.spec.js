@@ -60,6 +60,7 @@ test('a customer books a block from the series page, and is sent to that block',
   await expect(page.locator('#bk-summary-price')).toHaveText('$40');
   await page.fill('#bk-name', 'Browser Buyer');
   await page.fill('#bk-email', 'browser.buyer@example.com');
+  await page.fill('#bk-phone', '021 555 0142');
   await page.fill('#bk-rego', rego);
 
   let sent = null;
@@ -114,6 +115,26 @@ test('a customer books a block from the series page, and is sent to that block',
 
   const [row] = await rest(`booking?vehicle_rego=eq.${rego}&select=status,amount_cents`);
   expect(row).toEqual({ status: 'paid', amount_cents: 4000 });
+});
+
+test('submitting with no phone number shows the field and sends nothing', async ({ page }) => {
+  await page.goto(`/events/${await seriesOf(FIX.night)}?night=${FIX.night}`);
+  await pin(page, '$40+').click();
+  const grib = page.locator('#bk-blocks .bk-area', { hasText: 'Gribblehurst (test)' });
+  await grib.locator('.bk-area-type', { hasText: 'Standard' }).click();
+  await page.fill('#bk-name', 'Browser Buyer');
+  await page.fill('#bk-email', 'browser.nophone@example.com');
+  await page.fill('#bk-rego', 'NOPHN1');
+
+  let requests = 0;
+  await page.route('**/functions/v1/create-checkout', async (route) => {
+    requests += 1;
+    await route.abort();
+  });
+  await page.locator('#bk-submit').click();
+  expect(await page.locator('#bk-phone').evaluate((i) => i.validity.valueMissing)).toBe(true);
+  await expect(page.locator('#bk-phone')).toHaveAttribute('required', '');
+  expect(requests).toBe(0);
 });
 
 test('the type chips filter the map and its prices', async ({ page }) => {

@@ -1379,7 +1379,7 @@
       expected_price_cents: state.tier.price_cents,
       name: form.name.value.trim(),
       email: form.email.value.trim(),
-      phone: form.phone.value.trim() || null,
+      phone: form.phone.value.trim(),
       vehicle_rego: form.rego.value.trim().toUpperCase(),
       // Advisory, not a product choice: it buys no different spot and costs
       // nothing. It exists so the marshal knows before waving the car in.
