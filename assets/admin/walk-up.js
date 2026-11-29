@@ -83,6 +83,7 @@ function renderSellTiers() {
         state.sellPrice = null;
         state.sellPriceEditing = false;
         renderSellTiers();
+        renderSellExtras();
         renderSellCharge();
       });
 
@@ -190,9 +191,28 @@ export function priceSlot(o) {
   return slot;
 }
 
+// Extras are handed over by someone on site, and the database refuses them
+// at a site that has no one to do it. So the sheet does not offer them
+// there: a warden must never quote a price for something that cannot be sold.
+function sellsExtrasHere() {
+  var tier = tiersHere().filter(function (t) { return t.code === state.sellTier; })[0] ||
+    tiersHere()[0];
+  var id = tier ? tier.property_id : state.siteId;
+  var site = state.sites.filter(function (x) { return x.property_id === id; })[0];
+  return !!(site && site.sells_extras);
+}
+
 function renderSellExtras() {
   var wrap = el('ad-sell-extras');
   wrap.innerHTML = '';
+  var label = el('ad-sell-extras-label');
+  var here = sellsExtrasHere();
+  if (label) label.hidden = !here;
+  wrap.hidden = !here;
+  if (!here) {
+    state.sellExtras = {};
+    return;
+  }
   if (!state.catalogue.length) {
     wrap.appendChild(make('p', 'ad-empty', 'Catalogue unavailable.'));
     return;

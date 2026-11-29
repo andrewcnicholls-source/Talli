@@ -15,7 +15,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set search_path = public, extensions;
 
-select plan(12);
+select plan(17);
 
 create temp table fx (k text primary key, id uuid);
 insert into fx values
@@ -50,11 +50,11 @@ select is((select addons_cents from booking where id = pg_temp.fx('at_paice')), 
 
 select throws_ok($$ select add_booking_addons(pg_temp.fx('at_anchor'),
   '[{"code":"earplugs","qty":1}]'::jsonb, 'gate') $$,
-  '23514', 'EXTRAS_NOT_HERE: Extras are only available at 86 Paice Ave.',
-  'at the gate, a site that does not sell extras refuses them');
+  '23514', 'EXTRAS_NOT_HERE: Extras are not available at TEST Gribblehurst anchor.',
+  'at the gate, a site that does not sell extras refuses them, naming itself');
 select throws_ok($$ select add_booking_addons(pg_temp.fx('at_anchor'),
   '[{"code":"earplugs","qty":1}]'::jsonb, 'online') $$,
-  '23514', 'EXTRAS_NOT_HERE: Extras are only available at 86 Paice Ave.',
+  '23514', 'EXTRAS_NOT_HERE: Extras are not available at TEST Gribblehurst anchor.',
   'and online');
 select is((select count(*)::int from booking_addon where booking_id = pg_temp.fx('at_anchor')), 0,
   'nothing was written');
@@ -78,6 +78,33 @@ select is((select bool_or(sells_extras) from v_block_tier_availability
 select is((select bool_or(sells_extras) from v_block_tier_availability
             where block_name = 'Gribblehurst (test)'), false,
   'and that the second area does not');
+
+-- ------------------------------------- choosing a site for a car with extras
+-- An area where one site sells extras and the other does not, as 86 Paice
+-- and the berm are. The neighbour sells; the anchor, which is preferred,
+-- does not.
+create function pg_temp.blk() returns uuid
+language sql as $$ select id from block where name = 'Gribblehurst (test)' $$;
+
+update property set sells_extras = true where id = pg_temp.fx('neigh');
+
+select is(pick_block_property(pg_temp.fx('night'), pg_temp.blk(), 'standard', false),
+  pg_temp.fx('anchor'), 'without extras the anchor is still chosen first');
+select is(pick_block_property(pg_temp.fx('night'), pg_temp.blk(), 'standard', true),
+  pg_temp.fx('neigh'), 'with extras, the site that sells them is chosen instead');
+select is(pick_block_property(pg_temp.fx('night'), pg_temp.blk(), 'standard'),
+  pg_temp.fx('anchor'), 'the three-argument form is as it was');
+
+-- The site that sells extras is full: the car with extras is placed nowhere,
+-- never at the site that cannot hand them over.
+update offer_tier set capacity = 0
+ where code = 'standard'
+   and event_offer_id = (select id from event_offer
+                          where event_id = pg_temp.fx('night') and property_id = pg_temp.fx('neigh'));
+select ok(pick_block_property(pg_temp.fx('night'), pg_temp.blk(), 'standard', true) is null,
+  'the site that sells extras is full: no site is picked for extras');
+select is(pick_block_property(pg_temp.fx('night'), pg_temp.blk(), 'standard', false),
+  pg_temp.fx('anchor'), 'while a car without extras still has the anchor');
 
 select * from finish();
 rollback;

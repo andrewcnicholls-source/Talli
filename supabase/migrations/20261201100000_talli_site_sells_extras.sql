@@ -13,6 +13,15 @@
 --                            gains the key (restated from 20261117100000;
 --                            a key left out is still left alone).
 --
+--    pick_block_property()   gains a four-argument form. An area can have a
+--                            site that sells extras and one that does not
+--                            (86 Paice and the berm), and a car booked
+--                            with extras must not be placed at the second.
+--                            With p_needs_extras it only considers sites
+--                            that sell them. The three-argument form is
+--                            kept and calls it with false, so callers that
+--                            do not care are unchanged.
+--
 --    add_booking_addons()    refuses extras for a booking whose site does
 --                            not sell them: EXTRAS_NOT_HERE, for every
 --                            channel. The gate sells extras through the
@@ -42,6 +51,43 @@ comment on column property.sells_extras is
 update property set sells_extras = true
  where id = '22222222-2222-2222-2222-222222222222';
 
+create or replace function public.pick_block_property(
+  p_event_id uuid, p_block_id uuid, p_tier_code text, p_needs_extras boolean)
+ returns uuid
+ language sql
+ stable
+ set search_path to 'public'
+as $function$
+  select a.property_id
+    from v_tier_availability a
+    join property p on p.id = a.property_id and p.active
+    join event_offer o on o.event_id = a.event_id and o.property_id = a.property_id
+    join block bl on bl.id = p.block_id
+   where a.event_id = p_event_id
+     and p.block_id = p_block_id
+     and a.code = p_tier_code
+     and o.status = 'confirmed'
+     and a.spots_left > 0
+     and (not coalesce(p_needs_extras, false) or p.sells_extras)
+   order by (a.property_id = bl.anchor_property_id) desc,
+            a.spots_left desc,
+            p.name
+   limit 1;
+$function$;
+
+create or replace function public.pick_block_property(
+  p_event_id uuid, p_block_id uuid, p_tier_code text)
+ returns uuid
+ language sql
+ stable
+ set search_path to 'public'
+as $function$
+  select public.pick_block_property(p_event_id, p_block_id, p_tier_code, false);
+$function$;
+
+revoke all on function public.pick_block_property(uuid, uuid, text, boolean) from public, anon, authenticated;
+grant execute on function public.pick_block_property(uuid, uuid, text, boolean) to service_role;
+
 create or replace function add_booking_addons(
   p_booking_id uuid,
   p_items      jsonb,
@@ -58,8 +104,9 @@ declare
   v_amount integer;
   v_total  integer := 0;
   v_sells  boolean;
+  v_site   text;
 begin
-  select coalesce(p.sells_extras, false) into v_sells
+  select coalesce(p.sells_extras, false), p.name into v_sells, v_site
     from booking b left join property p on p.id = b.property_id
    where b.id = p_booking_id;
   if not found then
@@ -87,7 +134,8 @@ begin
     continue when v_qty <= 0;
 
     if not v_sells then
-      raise exception 'EXTRAS_NOT_HERE: Extras are only available at 86 Paice Ave.'
+      raise exception 'EXTRAS_NOT_HERE: Extras are not available at %.',
+        coalesce(v_site, 'this site')
         using errcode = 'check_violation';
     end if;
 

@@ -192,6 +192,21 @@ const json = (body: unknown, status = 200) =>
 // The database raises these deliberately. Each one means something different
 // to the customer, so pass the distinction through rather than flattening it
 // into "sorry, unavailable".
+// Said when extras were asked for and no site that sells them has room.
+// The sites are named from the database, so a change on the Sites page is
+// what the customer reads.
+async function extrasFullMessage(blockId: string): Promise<string> {
+  let names: string[] = []
+  if (blockId) {
+    const { data } = await db.from('property').select('name')
+      .eq('block_id', blockId).eq('active', true).eq('sells_extras', true).order('name')
+    names = ((data ?? []) as Array<{ name: string }>).map((r) => r.name)
+  }
+  const where = names.length ? names.join(' and ') : 'some sites'
+  return `Extras are only available at ${where}, and there is no space left there. ` +
+    'Book without extras, or pick another night.'
+}
+
 const SALE_ERRORS: Record<string, { status: number; message: string }> = {
   SOLD_OUT: {
     status: 409,
@@ -350,9 +365,11 @@ serve('create-checkout', async (req) => {
   // Nothing is asked about the overflow verge any more. Where a car actually
   // ends up is a judgement made in the driveway on the night, by someone
   // standing next to it — not a checkbox ticked a fortnight earlier.
-  const pick = async () => {
+  // A car booked with extras only goes to a site that can hand them over.
+  const pick = async (needsExtras = addonsRequested.length > 0) => {
     const { data, error } = await db.rpc('pick_block_property', {
       p_event_id: eventId, p_block_id: blockId, p_tier_code: tierCode,
+      p_needs_extras: needsExtras,
     })
     if (error) throw error
     return data ? String(data) : ''
@@ -365,6 +382,14 @@ serve('create-checkout', async (req) => {
       return json({ error: 'Could not hold a space just then' }, 500)
     }
     if (!propertyId) {
+      // Nothing with extras, but something without: say that, not "sold out".
+      if (addonsRequested.length) {
+        const without = await pick(false).catch((err) => {
+          log.warn('pick without extras failed', { block: blockId, err })
+          return ''
+        })
+        if (without) return json({ error: await extrasFullMessage(blockId), code: 'EXTRAS_NOT_HERE' }, 409)
+      }
       return json({ error: SALE_ERRORS.SOLD_OUT.message, code: 'SOLD_OUT' }, 409)
     }
   }
@@ -427,6 +452,9 @@ serve('create-checkout', async (req) => {
     if (addonErr) {
       log.error('add_booking_addons failed', { booking: bookingId, err: addonErr })
       await abandon()
+      if ((addonErr.message ?? '').startsWith('EXTRAS_NOT_HERE')) {
+        return json({ error: await extrasFullMessage(blockId), code: 'EXTRAS_NOT_HERE' }, 409)
+      }
       return json({ error: 'We could not add those extras. Try again without them.' }, 400)
     }
   }

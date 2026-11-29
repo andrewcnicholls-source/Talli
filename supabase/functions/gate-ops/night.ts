@@ -25,7 +25,7 @@ export async function nightState(eventId: string, allowed: Set<string> | null = 
     // offer "I'm at …" and say which site each car is at.
     db.from('event_offer')
       .select('property_id, status, property:property_id(name, address, lat, lng, site_guide_url, ' +
-              'fill_notes, slug, walk_minutes, block_id, ' +
+              'fill_notes, slug, walk_minutes, sells_extras, block_id, ' +
               'block:block_id(name, slug, sort_order, anchor_property_id))')
       .eq('event_id', eventId),
     // The one site a price is set on (plan B1); every other follows it.
@@ -169,6 +169,7 @@ export async function nightState(eventId: string, allowed: Set<string> | null = 
       fill_notes: o.property?.fill_notes ?? null,
       slug: o.property?.slug ?? null,
       walk_minutes: o.property?.walk_minutes ?? null,
+      sells_extras: o.property?.sells_extras === true,
       pictures: pictures.get(String(o.property_id)) ?? [],
       block_id: o.property?.block_id ?? null,
       block_name: o.property?.block?.name ?? null,

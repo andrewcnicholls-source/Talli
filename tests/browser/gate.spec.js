@@ -92,6 +92,34 @@ test('a warden sells a walk-up: cash by default, no tap to pay', async ({ page }
   expect([FIX.gribAnchor, FIX.gribNeighbour]).toContain(row.property_id);
 });
 
+// Extras are handed over by someone on site and the server refuses them
+// elsewhere, so a warden is never shown a price for them where they cannot
+// be sold. A site switched on to sell extras offers them again.
+test('the walk-up sheet offers extras only at a site that sells them', async ({ page }) => {
+  await signedIn(page, 'wardenGrib');
+  await openNight(page);
+  await page.click('#ad-sell-open');
+  await expect(page.locator('#ad-sell')).toBeVisible();
+  await expect(page.locator('#ad-sell-extras')).toBeHidden();
+  await expect(page.locator('#ad-sell-extras-label')).toBeHidden();
+
+  const sites = [FIX.gribAnchor, FIX.gribNeighbour];
+  try {
+    for (const id of sites) {
+      await rest(`property?id=eq.${id}`, { method: 'PATCH', body: { sells_extras: true } });
+    }
+    await page.reload();
+    await openNight(page);
+    await page.click('#ad-sell-open');
+    await expect(page.locator('#ad-sell-extras')).toBeVisible();
+    await expect(page.locator('#ad-sell-extras .ad-sell-extra').first()).toBeVisible();
+  } finally {
+    for (const id of sites) {
+      await rest(`property?id=eq.${id}`, { method: 'PATCH', body: { sells_extras: false } });
+    }
+  }
+});
+
 test('picking bank transfer on a walk-up shows the account to pay into', async ({ page }) => {
   const rego = plate('GB');
   made.push(rego);

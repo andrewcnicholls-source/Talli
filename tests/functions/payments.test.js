@@ -68,6 +68,49 @@ test('a checkout Stripe refuses gives the space straight back', async () => {
   assert.equal(await spotsLeft(FIX.night, FIX.berm, 'standard'), before);
 });
 
+// ------------------------------------------- extras go with a site that sells them
+// An area with one site that sells extras and one that does not (86 Paice
+// and the berm, in production). A car booked with extras must not be placed
+// where they cannot be handed over; when the selling site is full the
+// customer is told that, not "could not add those extras".
+
+test('a booking with extras is placed at the site that sells them, or refused by name', async () => {
+  const [{ id: blockId }] = await rest(`block?name=eq.${encodeURIComponent('Gribblehurst (test)')}&select=id`);
+  const [offer] = await rest(`event_offer?event_id=eq.${FIX.night}&property_id=eq.${FIX.gribNeighbour}&select=id`);
+  const [tier] = await rest(`offer_tier?event_offer_id=eq.${offer.id}&code=eq.standard&select=capacity`);
+  const addons = [{ code: 'earplugs', qty: 1 }];
+  try {
+    await rest(`property?id=eq.${FIX.gribNeighbour}`, { method: 'PATCH', body: { sells_extras: true } });
+
+    // The anchor is preferred, but it sells nothing: the neighbour is chosen.
+    const rego = plate('PE');
+    const placed = await checkout({ property_id: undefined, block_id: blockId, vehicle_rego: rego, addons });
+    assert.equal(placed.status, 502, placed.text); // past placement, refused only by the stand-in Stripe key
+    const [b] = await rest(`booking?vehicle_rego=eq.${rego}&select=property_id`);
+    assert.equal(b.property_id, FIX.gribNeighbour, 'placed where extras can be handed over');
+
+    // The neighbour is full. Without extras the anchor takes the car; with
+    // extras there is nowhere, and the answer says so.
+    await rest(`offer_tier?event_offer_id=eq.${offer.id}&code=eq.standard`,
+      { method: 'PATCH', body: { capacity: 0 } });
+    const refused = await checkout({ property_id: undefined, block_id: blockId, addons });
+    assert.equal(refused.status, 409, refused.text);
+    assert.equal(refused.body.code, 'EXTRAS_NOT_HERE');
+    assert.match(refused.body.error, /Extras are only available at TEST Gribblehurst neighbour/);
+    assert.match(refused.body.error, /Book without extras/);
+
+    const plain = plate('PN');
+    const without = await checkout({ property_id: undefined, block_id: blockId, vehicle_rego: plain });
+    assert.equal(without.status, 502, without.text);
+    const [c] = await rest(`booking?vehicle_rego=eq.${plain}&select=property_id`);
+    assert.equal(c.property_id, FIX.gribAnchor, 'a car without extras still goes to the anchor');
+  } finally {
+    await rest(`offer_tier?event_offer_id=eq.${offer.id}&code=eq.standard`,
+      { method: 'PATCH', body: { capacity: tier.capacity } });
+    await rest(`property?id=eq.${FIX.gribNeighbour}`, { method: 'PATCH', body: { sells_extras: false } });
+  }
+});
+
 // ------------------------------------------- the price shown is the price paid
 // Plan B1. The page sends the price it displayed as an expectation; the
 // database price is still what is charged, and a mismatch stops the sale.
