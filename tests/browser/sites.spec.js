@@ -190,3 +190,33 @@ test('add site twice quickly makes one site', async ({ page }) => {
   }
   expect(made).toHaveLength(1);
 });
+
+// A refused add must leave the button usable: the host fixes the form and
+// taps again.
+test('add site comes back to life after a refused add', async ({ page }) => {
+  const tag = crypto.randomBytes(3).toString('hex');
+  await signedIn(page, 'operator');
+  await openSites(page);
+  await page.route('**/functions/v1/gate-ops', async (route) => {
+    if (route.request().postDataJSON()?.action === 'add_site') {
+      await route.fulfill({ status: 500, contentType: 'application/json',
+        body: JSON.stringify({ error: 'Something went wrong.' }) });
+    } else {
+      await route.continue();
+    }
+  });
+
+  await page.selectOption('#ad-site-pick', '__new');
+  const form = page.locator('#ad-site-form');
+  await expect(form).toContainText('A new site');
+  await form.getByLabel('Address', { exact: true }).fill(`${tag} Invented Road, Sandringham (test)`);
+  await form.getByLabel('Map position').fill('-36.881200, 174.741500');
+  await form.getByLabel('Site name').fill(`TEST B3 500 ${tag}`);
+  await form.getByLabel('Host', { exact: true }).selectOption({ index: 0 });
+  await form.getByLabel('Area', { exact: true }).selectOption({ index: 0 });
+  const add = form.getByRole('button', { name: 'Add site' });
+  await add.click();
+  await expect(form.locator('.ad-sheet-error')).toBeVisible();
+  await expect(add).toBeEnabled();
+  expect(await rest(`property?name=eq.${encodeURIComponent(`TEST B3 500 ${tag}`)}&select=id`)).toHaveLength(0);
+});

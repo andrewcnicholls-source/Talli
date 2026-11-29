@@ -926,7 +926,7 @@ function renderNewSite(box) {
     addBtn.disabled = true;
     call('add_site', body)
       .then(function (res) {
-        reload(res.property_id, body.name + ' added — now set its usual spaces and tick its nights', '');
+        return reload(res.property_id, body.name + ' added — now set its usual spaces and tick its nights', '');
       })
       .catch(function (e) { say(explain(e)); })
       .then(function () { busy = false; addBtn.disabled = false; });
