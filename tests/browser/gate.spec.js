@@ -247,6 +247,26 @@ test('the operator makes a night live from Tonight, and Arrivals follows', async
   }
 });
 
+test('the operator corrects the start time on Tonight, and it holds after a reload', async ({ page }) => {
+  await signedIn(page, 'operator');
+  await openNight(page);
+  const [was] = await rest(`event?id=eq.${FIX.night}&select=starts_at`);
+  try {
+    await page.click('#ad-tab-night');
+    await expect(page.locator('#ad-status-time-note'))
+      .toHaveText('Arrival windows and online close stay as they are.');
+    await page.fill('#ad-status-time', '2026-12-17T19:45');
+    await page.click('#ad-status-time-save');
+    await expect(page.locator('#ad-status-when')).toContainText('7:45pm');
+    await page.reload();
+    await page.click('#ad-tab-night');
+    await expect(page.locator('#ad-status-when')).toContainText('7:45pm');
+    await expect(page.locator('#ad-status-time')).toHaveValue('2026-12-17T19:45');
+  } finally {
+    await gate('operator', { action: 'set_event_time', event_id: FIX.night, starts_at: was.starts_at });
+  }
+});
+
 test("a warden's phone follows the live night, and says when there is none", async ({ page }) => {
   await signedIn(page, 'wardenGrib');
   await openNight(page);

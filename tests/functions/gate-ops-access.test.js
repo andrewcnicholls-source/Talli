@@ -81,10 +81,29 @@ test('a warden gets in, as a warden, with their one block', async () => {
 test('a warden is refused every operator-only action', async () => {
   for (const action of ['set_price', 'set_capacity', 'set_reserve', 'set_event_status',
     'create_event', 'sites_setup', 'save_site', 'create_site', 'apply_price_template',
-    'save_ring_pricing', 'set_block_ring', 'set_live_event']) {
+    'save_ring_pricing', 'set_block_ring', 'set_live_event', 'set_event_time']) {
     const r = await gate('wardenGrib', { action, event_id: FIX.night });
     assert.equal(r.status, 403, `${action} should be refused`);
     assert.equal(r.body.code, 'OPERATOR_ONLY', `${action} should be refused by name`);
+  }
+});
+
+test('the operator corrects a start time; a bad one is refused by name', async () => {
+  const [was] = await rest(`event?id=eq.${FIX.night}&select=starts_at`);
+  try {
+    const ok = await gate('operator', {
+      action: 'set_event_time', event_id: FIX.night, starts_at: '2026-12-17T06:30:00Z',
+    });
+    assert.equal(ok.status, 200);
+    const [now] = await rest(`event?id=eq.${FIX.night}&select=starts_at`);
+    assert.equal(new Date(now.starts_at).toISOString(), '2026-12-17T06:30:00.000Z');
+
+    const bad = await gate('operator', {
+      action: 'set_event_time', event_id: FIX.night, starts_at: 'not a time',
+    });
+    assert.equal(bad.status, 400);
+  } finally {
+    await gate('operator', { action: 'set_event_time', event_id: FIX.night, starts_at: was.starts_at });
   }
 });
 

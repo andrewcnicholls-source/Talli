@@ -160,7 +160,7 @@ export const LIVE_SCOPED = new Set(['list', 'tiers', 'sell', 'lose_space'])
 // The night's prices, capacity, templates and event set-up are Andrew's.
 // A warden works the gate: check-in, walk-ups, fixing a booking.
 export const OPERATOR_ONLY = new Set([
-  'event_form', 'create_event', 'save_template', 'set_event_status',
+  'event_form', 'create_event', 'save_template', 'set_event_status', 'set_event_time',
   'set_capacity', 'set_price', 'apply_price_template', 'set_reserve',
   'set_offer_status', 'site_options', 'add_offer',
   'sites_setup', 'save_site', 'create_site', 'save_ring_pricing', 'set_block_ring',

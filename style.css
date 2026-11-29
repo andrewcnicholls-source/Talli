@@ -2298,6 +2298,12 @@ footer a { color: var(--blue); }
   color: var(--grey);
   margin-top: 4px;
 }
+.ad-status-time {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  margin-top: 10px; font-size: 0.84rem;
+}
+.ad-status-time input { font: inherit; padding: 6px 8px; }
+.ad-status-time .ad-status-note { flex-basis: 100%; margin: 0; }
 .ad-status-note {
   font-size: 0.84rem;
   font-weight: 300;

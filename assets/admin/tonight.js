@@ -6,7 +6,7 @@
    spaces are set on the Sites page.
  */
 
-import { GATE_ORDER, asDate, asTime, button, call, el, hide, make, money,
+import { GATE_ORDER, TZ, asDate, asTime, button, call, el, hide, make, money,
   shortName, show, state, surchargeOn, text, toast } from './core.js';
 import { isOperator } from './session.js';
 import { loadList, multiSite, refreshEvents, renderEventOptions, siteName,
@@ -449,6 +449,7 @@ export function renderStatus() {
     text(el('ad-status-series'), '');
     hide(el('ad-series-open'));
     el('ad-status-live').innerHTML = '';
+    hide(el('ad-status-time-row'));
     return;
   }
 
@@ -460,6 +461,7 @@ export function renderStatus() {
   text(el('ad-status-when'),
     [asDate(ev.starts_at), asTime(ev.starts_at), ev.venue].filter(Boolean).join(' · '));
   text(el('ad-status-note'), meta[2]);
+  renderTimeField(ev);
   text(el('ad-status-series'), seriesLine(ev));
   show(el('ad-series-open'));
 
@@ -473,6 +475,62 @@ export function renderStatus() {
   });
 
   renderLiveControl(ev);
+}
+
+// The start time, in Auckland whatever the phone's clock says. A
+// datetime-local input has no zone, so the wall-clock value is read as
+// Auckland time and turned into the instant it names.
+function aucklandWall(iso) {
+  var d = new Date(iso);
+  if (isNaN(d)) return '';
+  return d.toLocaleString('sv-SE', { timeZone: TZ }).slice(0, 16).replace(' ', 'T');
+}
+
+function aucklandInstant(wall) {
+  var m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(wall || '');
+  if (!m) return null;
+  var asUtc = Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]);
+  // Subtract the zone's offset at that moment; once more in case the
+  // first guess landed across a daylight-saving change.
+  var guess = asUtc;
+  for (var i = 0; i < 2; i++) {
+    var shown = new Date(guess).toLocaleString('sv-SE', { timeZone: TZ });
+    var back = Date.UTC(+shown.slice(0, 4), +shown.slice(5, 7) - 1, +shown.slice(8, 10),
+      +shown.slice(11, 13), +shown.slice(14, 16));
+    guess += asUtc - back;
+  }
+  return new Date(guess).toISOString();
+}
+
+function renderTimeField(ev) {
+  var input = el('ad-status-time');
+  var save = el('ad-status-time-save');
+  show(el('ad-status-time-row'));
+  input.value = aucklandWall(ev.starts_at);
+  var over = ev.status === 'closed';
+  var busy = !!state.busy['time'];
+  input.disabled = over || busy;
+  save.disabled = over || busy;
+  save.title = over ? 'That night has finished.' : '';
+  save.onclick = function () { setStartTime(ev, input.value); };
+}
+
+function setStartTime(ev, wall) {
+  var iso = aucklandInstant(wall);
+  if (!iso) { toast('Pick a date and time first.', 'bad'); return; }
+  state.busy['time'] = true;
+  renderStatus();
+  call('set_event_time', { event_id: ev.id, starts_at: iso })
+    .then(function (data) {
+      ev.starts_at = data.starts_at;
+      toast(ev.name + ' now starts ' + asTime(ev.starts_at), 'good');
+      renderEventOptions();
+    })
+    .catch(function (err) { toast(err.message, 'bad'); })
+    .finally(function () {
+      delete state.busy['time'];
+      renderStatus();
+    });
 }
 
 // Whether this is the night Arrivals works (plan B2). One at a time: the

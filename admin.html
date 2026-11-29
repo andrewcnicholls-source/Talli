@@ -197,6 +197,14 @@
         <span class="ad-status-pill" id="ad-status-pill">&mdash;</span>
       </div>
       <div class="ad-status-when" id="ad-status-when"></div>
+      <!-- Correcting the start time (Task 6). Auckland time, whatever the
+           phone's clock says. -->
+      <div class="ad-status-time" id="ad-status-time-row">
+        <label for="ad-status-time">Start time</label>
+        <input type="datetime-local" id="ad-status-time">
+        <button type="button" class="ad-status-set" id="ad-status-time-save">Change</button>
+        <p class="ad-status-note" id="ad-status-time-note">Arrival windows and online close stay as they are.</p>
+      </div>
       <!-- The series this night belongs to (plan A1): what its page will be. -->
       <div class="ad-status-series">
         <span id="ad-status-series"></span>
