@@ -898,7 +898,13 @@ function renderNewSite(box) {
   field(box, 'Walk to the venue (minutes)', walk);
 
   var say = errorBox(box);
-  box.appendChild(primary('Add site', function () {
+  // One tap, one site. The call takes a moment on a phone, and a second
+  // tap in that moment used to make a second site (two "87 Paice Avenue"
+  // 1.4s apart). The button is off while the call is out; a submit that
+  // still arrives while busy is ignored.
+  var busy = false;
+  var addBtn = primary('Add site', function () {
+    if (busy) return;
     var at = parsePosition(pos.value);
     if (pos.value.trim() && !at) { say('Couldn’t read a position from that.'); return; }
     var h = host.value();
@@ -916,12 +922,16 @@ function renderNewSite(box) {
     };
     if (h.id) body.host_id = h.id; else body.new_host_name = h.name;
     if (a.id) body.block_id = a.id; else body.new_block_name = a.name;
+    busy = true;
+    addBtn.disabled = true;
     call('add_site', body)
       .then(function (res) {
         reload(res.property_id, body.name + ' added — now set its usual spaces and tick its nights', '');
       })
-      .catch(function (e) { say(explain(e)); });
-  }));
+      .catch(function (e) { say(explain(e)); })
+      .then(function () { busy = false; addBtn.disabled = false; });
+  });
+  box.appendChild(addBtn);
 }
 
 /* ------------------------------------------------- Google Places picker */

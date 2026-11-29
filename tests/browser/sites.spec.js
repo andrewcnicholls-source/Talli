@@ -151,3 +151,42 @@ test('an area on a boundary is put in a ring by hand, and taken back', async ({ 
     await gate('operator', { action: 'set_block_ring', block_id: grib, ring: 5 });
   }
 });
+
+// In production a double tap on Add site made two "87 Paice Avenue" sites
+// 1.4s apart: the first call was still in flight when the second click
+// arrived. Add is one tap, however many fingers land.
+test('add site twice quickly makes one site', async ({ page }) => {
+  const tag = crypto.randomBytes(3).toString('hex');
+  const name = `TEST B3 dbl ${tag}`;
+  await signedIn(page, 'operator');
+  await openSites(page);
+
+  // A slow phone: the answer comes back after the second tap has landed.
+  await page.route('**/functions/v1/gate-ops', async (route) => {
+    if (route.request().postDataJSON()?.action === 'add_site') {
+      await new Promise((r) => setTimeout(r, 800));
+    }
+    await route.continue();
+  });
+
+  await page.selectOption('#ad-site-pick', '__new');
+  const form = page.locator('#ad-site-form');
+  await expect(form).toContainText('A new site');
+  await form.getByLabel('Address', { exact: true }).fill(`${tag} Invented Road, Sandringham (test)`);
+  await form.getByLabel('Map position').fill('-36.881200, 174.741500');
+  await form.getByLabel('Site name').fill(name);
+  // An existing host and area, as the real double tap used: nothing new
+  // to collide on, so only the button decides how many sites there are.
+  await form.getByLabel('Host', { exact: true }).selectOption({ index: 0 });
+  await form.getByLabel('Area', { exact: true }).selectOption({ index: 0 });
+  await form.getByLabel('Walk to the venue (minutes)').fill('12');
+  await form.getByRole('button', { name: 'Add site' }).dblclick();
+
+  await expect(form).toContainText('Usual spaces');
+  const made = await rest(`property?name=eq.${encodeURIComponent(name)}&select=id`);
+  // Switch off whatever was made, so the other suites see their calendar.
+  for (const p of made) {
+    await gate('operator', { action: 'save_site_details', property_id: p.id, active: false });
+  }
+  expect(made).toHaveLength(1);
+});
