@@ -24,7 +24,7 @@ const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
-const { ROOT, stack, PASSWORD, FIX, gate, callFn, signIn, rest } = require('../lib/stack');
+const { ROOT, stack, PASSWORD, FIX, gate, callFn, signIn, rest, plate } = require('../lib/stack');
 
 const AUTH_TS = path.join(ROOT, 'supabase', 'functions', 'gate-ops', 'auth.ts');
 
@@ -195,4 +195,70 @@ test('a switch that is not plainly on or off is not read as either', async () =>
   }
   const [g] = await rest(`staff_block_access?host_user_id=eq.${w.id}&select=active`);
   assert.equal(g.active, true, 'the seeded warden still has their area');
+});
+
+// ------------------------------------------------- alerts on the gate screen
+
+// What the sign tells the gate (Task 9): a warden is told about their own
+// block's sites, and cannot put away an alert that belongs to another.
+test('a warden sees only alerts at their own sites, and cannot put away another block\'s', async () => {
+  const mine = plate('AL');
+  const theirs = plate('AM');
+  const rows = await rest('gate_alert', { method: 'POST', prefer: 'return=representation', body: [
+    { event_id: FIX.night, property_id: FIX.gribAnchor, plate: mine, kind: 'gave_up', urgent: true },
+    { event_id: FIX.night, property_id: FIX.paice, plate: theirs, kind: 'gave_up', urgent: true },
+  ] });
+  const [gMine, gTheirs] = rows;
+  try {
+    const plates = (r) => (r.body.alerts || []).map((a) => a.plate);
+
+    let r = await gate('wardenGrib', { action: 'list' });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.ok(plates(r).includes(mine), 'Gribblehurst warden sees the alert at their site');
+    assert.ok(!plates(r).includes(theirs), 'and not the one at Paice');
+    const shown = r.body.alerts.find((a) => a.plate === mine);
+    assert.deepEqual(Object.keys(shown).sort(), ['created_at', 'id', 'kind', 'plate', 'site', 'urgent']);
+    assert.equal(shown.kind, 'gave_up');
+    assert.equal(shown.urgent, true);
+    assert.ok(shown.site && !/,/.test(shown.site), 'the street, not the whole address');
+
+    r = await gate('wardenPaice', { action: 'list' });
+    assert.ok(plates(r).includes(theirs) && !plates(r).includes(mine));
+
+    r = await gate('operator', { action: 'list' });
+    assert.ok(plates(r).includes(mine) && plates(r).includes(theirs), 'the operator sees every site');
+
+    // Another block's alert: refused by name, and left unseen.
+    r = await gate('wardenGrib', { action: 'ack_alert', alert_id: gTheirs.id });
+    assert.equal(r.status, 403, JSON.stringify(r.body));
+    assert.equal(r.body.code, 'NOT_YOURS');
+    const [still] = await rest(`gate_alert?id=eq.${gTheirs.id}&select=seen_at,seen_by`);
+    assert.equal(still.seen_at, null);
+
+    // Not a UUID, or no such alert: a clean refusal, not a 500.
+    r = await gate('wardenGrib', { action: 'ack_alert', alert_id: 'nope' });
+    assert.equal(r.status, 400);
+    r = await gate('wardenGrib', { action: 'ack_alert', alert_id: crypto.randomUUID() });
+    assert.equal(r.status, 404);
+
+    // Their own: seen, by them, and gone from the next list.
+    r = await gate('wardenGrib', { action: 'ack_alert', alert_id: gMine.id });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    const [seen] = await rest(`gate_alert?id=eq.${gMine.id}&select=seen_at,seen_by`);
+    assert.ok(seen.seen_at && seen.seen_by, 'seen_at and seen_by are set');
+    r = await gate('wardenGrib', { action: 'list' });
+    assert.ok(!plates(r).includes(mine));
+    r = await gate('operator', { action: 'list' });
+    assert.ok(!plates(r).includes(mine), 'seen for everyone, not just the one who tapped');
+
+    // The operator may put away any.
+    r = await gate('operator', { action: 'ack_alert', alert_id: gTheirs.id });
+    assert.equal(r.status, 200);
+
+    // A warden is not let in to ack with the gate off the live night.
+    r = await gate('wardenGrib', { action: 'ack_alert', alert_id: gMine.id, event_id: FIX.soldOutNight });
+    assert.equal(r.body.code, 'NOT_LIVE_EVENT');
+  } finally {
+    await rest(`gate_alert?plate=in.(${mine},${theirs})`, { method: 'DELETE' });
+  }
 });

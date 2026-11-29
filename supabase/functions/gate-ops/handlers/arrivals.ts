@@ -33,6 +33,38 @@ async function holdsEveryBlock(caller: Ctx['caller']): Promise<boolean> {
   return every.length > 0 && every.every((id) => mine.has(id))
 }
 
+// What the signs have told the gate and nobody has put away yet (Task 9):
+// a driver checked in, or gave up. A warden is told about their own
+// sites; the operator about every one. Only the live night has any —
+// the signs only work on it, and an old night's alerts are not news.
+//
+// `site` is the street the sign was scanned at, which the driver chose,
+// so the plate is the part to trust. The id and the plate are all the
+// screen needs to act on it.
+async function alertsFor(eventId: string, allowed: Set<string> | null, live: Row | null) {
+  if (!live || String(live.id) !== eventId) return []
+  const { data, error } = await db.from('gate_alert')
+    .select('id, kind, urgent, plate, created_at, property_id, property:property_id(name, address)')
+    .eq('event_id', eventId).is('seen_at', null)
+    .order('created_at', { ascending: true }).limit(100)
+  if (error) throw error
+  return ((data ?? []) as Row[])
+    .filter((a: Row) => allowed === null || (a.property_id !== null && allowed.has(String(a.property_id))))
+    .map((a: Row) => ({
+      id: a.id, kind: a.kind, urgent: a.urgent, plate: a.plate,
+      site: streetOf(a.property?.address, a.property?.name), created_at: a.created_at,
+    }))
+}
+
+// The same cut as private.street_of in the database: up to the first
+// comma, anything in brackets taken out.
+function streetOf(address: unknown, name: unknown): string | null {
+  const street = String(address ?? '').split(',')[0].replace(/\s*\([^)]*\)\s*/g, ' ').trim()
+  return street || (name ? String(name) : null)
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
 export const arrivals: Record<string, Handler> = {
   // What the screen needs to open: who it just let in, and the list to
   // pick from. One round trip, because the alternative is a screen that
@@ -83,7 +115,30 @@ export const arrivals: Record<string, Handler> = {
       event_id: eventId,
       live_event_id: live ? String(live.id) : null,
       ...(await nightState(eventId, allowed)),
+      alerts: await alertsFor(eventId, allowed, live),
     })
+  },
+
+  // Putting an alert away: seen, by whom, for everyone covering the site.
+  // A warden may only put away one at their own sites — the same line
+  // `list` draws — and the live night's alone (LIVE_SCOPED). Seen once
+  // stays seen: a second tap changes nothing.
+  async ack_alert({ caller, body, eventId, allowed }: Ctx) {
+    const id = String(body.alert_id ?? '')
+    if (!UUID.test(id)) return json({ error: 'alert_id is required' }, 400)
+    const { data: row, error } = await db.from('gate_alert')
+      .select('event_id, property_id').eq('id', id).maybeSingle()
+    if (error) throw error
+    if (!row) return json({ error: 'No such alert.', code: 'NOT_FOUND' }, 404)
+    if (allowed !== null &&
+        (String(row.event_id) !== eventId || row.property_id === null || !allowed.has(String(row.property_id)))) {
+      return json({ error: 'That alert is not at one of your sites.', code: 'NOT_YOURS' }, 403)
+    }
+    const { error: uErr } = await db.from('gate_alert')
+      .update({ seen_at: new Date().toISOString(), seen_by: caller.me })
+      .eq('id', id).is('seen_at', null)
+    if (uErr) throw uErr
+    return json({ ok: true })
   },
 
   // What is still sellable right now, for the walk-up form.

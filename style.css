@@ -1384,6 +1384,56 @@ footer a { color: var(--blue); }
 .ad-toast.is-good { background: #1F5C3D; }
 .ad-toast.is-bad { background: #8C3A1E; }
 
+/* Alerts from the signs. Above the sheets: a driver in the wrong street
+   matters more than the form being filled in. A check-in is a quiet bar;
+   a give-up is red, big, and does not go until it is tapped. */
+.ad-alerts {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: env(safe-area-inset-top);
+  z-index: 90;
+  display: grid;
+  gap: 6px;
+  padding: 8px 12px;
+  pointer-events: none;
+}
+.ad-alerts[hidden] { display: none; }
+.ad-alert {
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  min-height: 48px;
+  padding: 12px 16px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--ink);
+  color: var(--white);
+  font: inherit;
+  font-size: 0.9rem;
+  text-align: left;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.3);
+  cursor: pointer;
+}
+.ad-alert.urgent {
+  background: var(--tier-red);
+  border: 3px solid var(--white);
+  animation: ad-alert-pulse 1.2s ease-in-out infinite;
+}
+.ad-alert-plate {
+  font-size: 1.8rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+@keyframes ad-alert-pulse {
+  50% { box-shadow: 0 0 0 6px rgba(179, 38, 30, 0.45); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ad-alert.urgent { animation: none; }
+}
+
 /* ---------- Fixture list (date-led) ----------
    People choose a night, not an opponent. The date is the anchor, so it gets
    the weight; the fixture reads as the detail beside it. */
