@@ -1006,22 +1006,32 @@
       box.appendChild(blockCard(r));
       if (r.spots_left <= 0) box.appendChild(soldOutNote(r));
     });
-    // What booking an area means, said once an area is on show, under it.
-    if (state.type !== ALL || rows.some(function (r) { return r.block_id === state.open; })) {
+    // What booking an area means, said once an area is on show, under it,
+    // and only for an area with more than one driveway on sale: nobody is
+    // stationed at a single-driveway site, and its confirmation names the
+    // exact driveway.
+    var shown = state.type !== ALL ? rows : rows.filter(function (r) { return r.block_id === state.open; });
+    if (shown.some(function (r) { return sitesInBlock(r.block_id) > 1; })) {
       box.appendChild(areaNote());
     }
     if (state.pins.length) drawMap(el('bk-map'), state.pins);
   }
 
-  // Under "All": one card per area at "from $X", which opens in place to
-  // the types that area sells, each with its own price. Choosing one of
-  // those is choosing the block, exactly as a card under a type chip is.
+  // Driveways on sale online in a block tonight, as the map has them. With
+  // no map data the answer is 0, so no promise is made that cannot be kept.
+  function sitesInBlock(blockId) {
+    return state.pins.filter(function (p) { return p.block_id === blockId; }).length;
+  }
+
   function areaNote() {
     return make('p', 'bk-card-meta bk-area-note',
       'You\u2019re booked for this address or a driveway within 100m \u2014 ' +
       'a Talli warden will show you in.');
   }
 
+  // Under "All": one card per area at "from $X", which opens in place to
+  // the types that area sells, each with its own price. Choosing one of
+  // those is choosing the block, exactly as a card under a type chip is.
   function areaCard(summary) {
     var blockId = summary.block_id;
     var open = state.open === blockId;
@@ -1149,7 +1159,7 @@
     return make('p', 'bk-soldout-note' + (r.walk_ups_on_the_night ? ' is-walk-up' : ''),
       r.walk_ups_on_the_night
         ? 'Sold out online — walk-up spaces on the night. Come to ' +
-          whereToCome(r) + ' and a Talli warden will park you.'
+          whereToCome(r) + '.'
         : 'Sold out online for this type.');
   }
 

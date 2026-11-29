@@ -15,10 +15,24 @@ const { deliver, sessionCompleted } = require('../lib/stripe');
 const made = [];
 test.afterAll(() => forget(made));
 
+// The map counts a driveway only if it has a position, and the fixture berm
+// has none. A test says whether 86 Paice's area has one driveway on the map
+// or two (as in production), and it is put back after.
+const BERM = `property?id=eq.${FIX.berm}`;
+const berm = (on) => rest(BERM, { method: 'PATCH',
+  body: on ? { lat: -36.8801, lng: 174.7449 } : { lat: null, lng: null } });
+test.afterAll(() => berm(false));
+
 // The fixture nights' series page (plan A3: the flow lives there).
 // An area is picked on the map now; the pin itself is a 0x0 anchor and
 // the pill drawn on it is what shows and takes the tap.
 const pin = (page, text) => page.locator('#bk-map .bk-map-pin .bk-map-pill', { hasText: text });
+
+// Open the night's booking flow from the series page.
+async function tap1(page) {
+  await page.locator(`#night-${FIX.night}`).getByRole('link', { name: 'Book parking' }).click();
+  await expect(page.locator('#bk-tiers-step')).toBeVisible();
+}
 
 async function seriesOf(night) {
   const [{ event_series: series }] = await rest(`event?id=eq.${night}&select=event_series(slug)`);
@@ -31,6 +45,7 @@ test('a customer books a block from the series page, and is sent to that block',
   const taps = [];
   const tap = async (locator) => { taps.push(locator); await locator.click(); };
 
+  await berm(true);
   await page.goto(`/events/${await seriesOf(FIX.night)}`);
   await tap(page.locator(`#night-${FIX.night}`).getByRole('link', { name: 'Book parking' }));
   await expect(page.locator('#bk-tiers-step')).toBeVisible();
@@ -47,13 +62,13 @@ test('a customer books a block from the series page, and is sent to that block',
   await expect(page.locator('label.bk-chip', { hasText: 'Standard' }).locator('.bk-chip-price')).toHaveText('$30+');
   await expect(page.locator('label.bk-chip', { hasText: 'Priority' }).locator('.bk-chip-price')).toHaveText('$40+');
   await expect(page.locator('label.bk-chip', { hasText: 'Valet' }).locator('.bk-chip-price')).toHaveText('$45');
-  // The area at 86 Paice Ave is open by default, so the note about it is
-  // said under that area, the same as any other open area.
+  // The area at 86 Paice Ave has two driveways on sale (the yard and the
+  // berm) and is open by default, so the note about it is said under it.
   await expect(page.locator('#bk-blocks .bk-area-note')).toContainText('within 100m');
 
   await tap(pin(page, '$40+'));
   const grib = page.locator('#bk-blocks .bk-area', { hasText: 'Gribblehurst (test)' });
-  // Said once the area is open, under its types.
+  // Said once the area is open, under its types: it has two driveways.
   await expect(page.locator('#bk-blocks .bk-area-note')).toContainText('or a driveway within 100m');
   await expect(page.locator('#bk-blocks .bk-area')).toHaveCount(1);
   await tap(grib.locator('.bk-area-type', { hasText: 'Standard' }));
@@ -259,6 +274,18 @@ test('booking the second area skips the extras step; 86 Paice Ave still shows it
   await expect(page.locator('#bk-extras-step')).toBeVisible();
 });
 
+// Nobody is stationed at a one-driveway area, and its confirmation names the
+// exact driveway, so the booking page makes no "or a driveway within 100m"
+// promise for it.
+test('an area with one driveway on the map has no "within 100m" note', async ({ page }) => {
+  await berm(false);
+  await page.goto(`/events/${await seriesOf(FIX.night)}`);
+  await tap1(page);
+  await expect(page.locator('#bk-blocks .bk-area .bk-card-area')).toContainText('Paice');
+  await expect(page.locator('#bk-blocks .bk-area-note')).toHaveCount(0);
+  await expect(page.locator('#bk-blocks')).not.toContainText(/within 100m|warden/i);
+});
+
 test('a night sold out online says walk-ups are still possible, never how many', async ({ page }) => {
   await page.goto(`/events/${await seriesOf(FIX.soldOutNight)}?night=${FIX.soldOutNight}`);
   const blocks = page.locator('#bk-blocks');
@@ -270,6 +297,7 @@ test('a night sold out online says walk-ups are still possible, never how many',
   const note = blocks.locator('.bk-soldout-note');
   await expect(note).toHaveText(/Sold out online — walk-up spaces on the night/);
   await expect(note).toContainText('86 Paice Ave');
+  await expect(note).not.toContainText(/warden/i);
   await expect(blocks).not.toContainText(/\b\d+ (left|walk-up|space)/);
   await expect(page.locator('#bk-details')).toBeHidden();
 
