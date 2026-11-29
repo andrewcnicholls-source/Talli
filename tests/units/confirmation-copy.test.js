@@ -72,3 +72,47 @@ test('both booking forms say the courtesy line before the Pay button', async () 
     assert.ok(at < src.indexOf('id="bk-submit"'), `${f}: before the button`);
   }
 });
+
+test('extras and the marshal are said only where they are true', async () => {
+  const { EXTRAS_LINE, MARSHAL_LINE } = await load();
+  assert.match(EXTRAS_LINE, /^Ponchos, earplugs and lolly bags are available on arrival/);
+  assert.match(MARSHAL_LINE, /^Please follow the marshal/);
+  // The email gates each line; neither is a bare string in its list.
+  const src = fs.readFileSync(FN('stripe-webhook', 'index.ts'), 'utf8');
+  assert.match(src, /areaSites > 1 \? MARSHAL_LINE : null/);
+  assert.match(src, /sells_extras === true \? EXTRAS_LINE : null/);
+  assert.doesNotMatch(src, /'Ponchos, earplugs/);
+  // The page's two lines start hidden, and the server's answer shows them.
+  const html = fs.readFileSync(path.join(ROOT, 'booking-confirmed.html'), 'utf8');
+  assert.match(html, /id="cf-marshal" hidden/);
+  assert.match(html, /id="cf-extras-line" hidden/);
+  const js = fs.readFileSync(path.join(ROOT, 'assets', 'confirmed.js'), 'utf8');
+  assert.match(js, /b\.sites_in_area > 1/);
+  assert.match(js, /b\.sells_extras === true/);
+});
+
+test('sitesInBlock counts the confirmed offers in the block, and says 0 when it cannot know', async () => {
+  const { sitesInBlock } = await load();
+  const fake = (props, count, perr) => ({
+    from: (t) => {
+      const q = {
+        select: () => q, eq: () => q, in: () => q,
+        then: (ok) => ok(t === 'property'
+          ? { data: props, error: perr || null }
+          : { count, error: null }),
+      };
+      return q;
+    },
+  });
+  assert.equal(await sitesInBlock(fake([{ id: 'a' }, { id: 'b' }], 2), 'e', 'blk'), 2);
+  assert.equal(await sitesInBlock(fake([{ id: 'a' }], 1), 'e', 'blk'), 1);
+  assert.equal(await sitesInBlock(fake([], 0), 'e', 'blk'), 0);
+  assert.equal(await sitesInBlock(fake([{ id: 'a' }], 5, new Error('x')), 'e', 'blk'), 0);
+  assert.equal(await sitesInBlock(fake([{ id: 'a' }], 5), 'e', null), 0);
+});
+
+// The mail key is not on the local stack, so the subject is held by its source.
+test('the host application subject collapses whitespace in the address', () => {
+  const src = fs.readFileSync(FN('submit-contact', 'index.ts'), 'utf8');
+  assert.ok(src.includes("Host application — ${m.address.replace(/\\s+/g, ' ')}"));
+});

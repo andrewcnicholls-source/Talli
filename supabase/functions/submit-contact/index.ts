@@ -94,7 +94,7 @@ async function emailIt(m: Message): Promise<void> {
       // No email given: replying would go to ourselves, so leave it out
       // and the phone number in the body is how to answer.
       ...(m.email ? { reply_to: m.email } : {}),
-      subject: host ? `Host application — ${m.address}` : `Website message from ${who}`,
+      subject: host ? `Host application — ${m.address.replace(/\s+/g, ' ')}` : `Website message from ${who}`,
       text: body,
     }),
   })
