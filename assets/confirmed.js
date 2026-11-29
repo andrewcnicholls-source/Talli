@@ -181,6 +181,13 @@
       show(courtesy);
     }
 
+    // Only where they are true: a marshal in an area with several
+    // driveways, extras at a site that sells them (the server says which).
+    var marshal = el('cf-marshal');
+    if (marshal) { if (b.sites_in_area > 1) show(marshal); else hide(marshal); }
+    var extrasLine = el('cf-extras-line');
+    if (extrasLine) { if (b.sells_extras === true) show(extrasLine); else hide(extrasLine); }
+
     renderConditions(b.event);
 
     var details = el('cf-details');

@@ -13,7 +13,7 @@
 
 import { createClient } from 'jsr:@supabase/supabase-js@2.119.0'
 import { logger, serve } from '../_shared/log.ts'
-import { arrivalLine, COURTESY } from '../_shared/confirmation-copy.ts'
+import { arrivalLine, COURTESY, sitesInBlock } from '../_shared/confirmation-copy.ts'
 
 const log = logger('get-booking')
 
@@ -87,7 +87,7 @@ serve('get-booking', async (req) => {
       db.from('event').select('name, venue, starts_at, series:series_id(kind, venue)')
         .eq('id', booking.event_id).maybeSingle(),
       db.from('property')
-        .select('name, address, walk_minutes, slug, block_id, ' +
+        .select('name, address, walk_minutes, slug, sells_extras, block_id, ' +
                 'block:block_id(name, slug, anchor:anchor_property_id(address))')
         .eq('id', booking.property_id)
         .maybeSingle(),
@@ -95,6 +95,10 @@ serve('get-booking', async (req) => {
       db.from('booking_addon').select('code, name, qty, amount_cents')
         .eq('booking_id', booking.id).order('code'),
     ])
+
+  // What the page may promise: extras only where they can be handed over,
+  // and a marshal only in an area with more than one driveway on sale.
+  const areaSites = await sitesInBlock(db, booking.event_id, (property as Row | null)?.block_id)
 
   return json({
     // Short enough to read down the phone, long enough not to collide.
@@ -126,5 +130,7 @@ serve('get-booking', async (req) => {
     // The same two lines the email carries, written once in _shared.
     arrival_line: arrivalLine(booking.arrival_from),
     courtesy: COURTESY,
+    sells_extras: (property as Row | null)?.sells_extras === true,
+    sites_in_area: areaSites,
   })
 }, { cors })

@@ -151,7 +151,44 @@ async function heldBooking() {
   });
 }
 
-test('a webhook with no signature is refused', async () => {
+// Extras and a marshal are promised only where they are true. The answer
+// says whether the booked site sells extras and how many driveways its area
+// has on sale; the page and the email both decide from those.
+async function confirmationAt(site) {
+  const rego = plate('PX');
+  made.push(rego);
+  const id = await rpc('hold_booking', {
+    p_event_id: FIX.night, p_property_id: site, p_tier_code: 'standard',
+    p_email: 'buyer.test@example.com', p_rego: rego,
+  });
+  const session = `cs_test_${plate('GX')}`;
+  assert.equal((await deliver(completed(id, session))).status, 200);
+  await rest(`booking?id=eq.${id}`, { method: 'PATCH', body: { stripe_checkout_session_id: session } });
+  const r = await callFn('get-booking', { session_id: session });
+  assert.equal(r.status, 200, r.text);
+  return r.body;
+}
+
+test('the confirmation answer says whether extras and a marshal are promised', async () => {
+  // A neighbour's driveway: no extras, but a block of several sites.
+  const neighbour = await confirmationAt(FIX.gribNeighbour);
+  assert.equal(neighbour.sells_extras, false);
+  assert.ok(neighbour.sites_in_area > 1, `several sites: ${neighbour.sites_in_area}`);
+
+  // 86 Paice sells extras. With its berm paused it is a one-site area.
+  const offer = `event_offer?event_id=eq.${FIX.night}&property_id=eq.${FIX.berm}`;
+  const [was] = await rest(`${offer}&select=status`);
+  await rest(offer, { method: 'PATCH', body: { status: 'paused' } });
+  try {
+    const paice = await confirmationAt(FIX.paice);
+    assert.equal(paice.sells_extras, true);
+    assert.equal(paice.sites_in_area, 1, 'a paused site is not on sale');
+  } finally {
+    await rest(offer, { method: 'PATCH', body: { status: was.status } });
+  }
+});
+
+test('a webhook with no signature is refused',, async () => {
   const r = await callFn('stripe-webhook', JSON.stringify(completed('x')));
   assert.equal(r.status, 400);
 });

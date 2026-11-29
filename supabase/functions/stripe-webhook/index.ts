@@ -15,7 +15,7 @@
 import Stripe from 'https://esm.sh/stripe@18.5.0?target=denonext'
 import { createClient } from 'jsr:@supabase/supabase-js@2.119.0'
 import { annotate, logger, serve } from '../_shared/log.ts'
-import { arrivalLine, COURTESY } from '../_shared/confirmation-copy.ts'
+import { arrivalLine, COURTESY, EXTRAS_LINE, MARSHAL_LINE, sitesInBlock } from '../_shared/confirmation-copy.ts'
 
 const log = logger('stripe-webhook')
 
@@ -232,7 +232,7 @@ async function sendConfirmationEmail(bookingId: string): Promise<void> {
       await Promise.all([
         db.from('event').select('name, starts_at').eq('id', b.event_id).maybeSingle(),
         db.from('property')
-          .select('name, address, slug, block_id, block:block_id(slug, anchor:anchor_property_id(address))')
+          .select('name, address, slug, sells_extras, block_id, block:block_id(slug, anchor:anchor_property_id(address))')
           .eq('id', b.property_id).maybeSingle(),
         db.from('offer_tier').select('label').eq('code', b.tier_code).limit(1).maybeSingle(),
         db.from('booking_addon').select('name, qty').eq('booking_id', b.id).order('code'),
@@ -279,16 +279,17 @@ async function sendConfirmationEmail(bookingId: string): Promise<void> {
     //
     // The arrival line is worked out from the same booking window as the
     // Arrive row above, so the two cannot disagree.
+    const areaSites = await sitesInBlock(db, b.event_id, (property as Row | null)?.block_id)
     const onTheNight = [
       arrivalLine(b.arrival_from),
       COURTESY,
-      'Please follow the marshal’s directions on where to park. We double-park ' +
-        'to fit everyone in, and on a full night that can mean being parked in ' +
-        'an overflow area.',
+      // Only where a marshal is stationed: an area with several driveways.
+      areaSites > 1 ? MARSHAL_LINE : null,
       b.vehicle_rego
         ? `Have your plate handy (${b.vehicle_rego}) — that is how we find your booking.`
         : null,
-      'Ponchos, earplugs and lolly bags are available on arrival, cash or bank transfer.',
+      // Only where they can be handed over (property.sells_extras).
+      (property as Row | null)?.sells_extras === true ? EXTRAS_LINE : null,
       `Running late, can’t find us, or blocked in? Text Andrew on ${NIGHT_PHONE} with your reference. A text gets read at the gate when a call can’t be heard.`,
     ].filter((line): line is string => Boolean(line))
 
