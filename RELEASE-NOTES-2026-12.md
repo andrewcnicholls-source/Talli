@@ -2,7 +2,7 @@
 
 Last release: the November release (see `RELEASE-NOTES-2026-11.md`).
 Staging tip when this was written: `d22bb76` (28 Nov 2026).
-Branch `feature/hosts-december` at `1ae8b69`: 27 commits, 85 files, **7 migrations**, **6 edge functions to deploy** (one of them new), plus Cloudflare Pages changes.
+Branch `feature/hosts-december`, code at `6d579de` plus the commit that updates this file: 35 commits, 87 files, **7 migrations**, **6 edge functions to deploy** (one of them new), plus Cloudflare Pages changes.
 Target: the night of Thu 17 Dec 2026 (Guns N' Roses). Code freeze 10 Dec.
 Design: `docs/superpowers/specs/2026-11-30-hosts-december-release-design.md`.
 
@@ -18,14 +18,14 @@ Design: `docs/superpowers/specs/2026-11-30-hosts-december-release-design.md`.
   - No booking: "No booking under that plate. Book this space now →", with "Booked in a different car? Get help, and have your booking reference ready." If this site is full the page offers the nearest site with room. If online sales have closed it says so and offers help.
 - **Public check-in never moves a car.** It records a self-check-in time and, for a wrong pick, a flag. It never changes `booking.property_id`, so it can't move money. Only a warden or you move a car. A repeat or a double tap counts once.
 - **Get help** is a "Text Andrew" `sms:` link with the site and plate filled in, and the phone number. **Contact us** is on the page too. The morning after a night, the page shows the rating form for that site, plus nights to book.
-- **The gate screen shows alerts.** Every self check-in pops up for the wardens covering that site ("ABC123 checked in at …"). A wrong pick or "check your booking email" is a high-priority alert: it stays until tapped, and plays a sound or vibrates where the phone allows. It reaches only a screen that is open, not a locked phone. A night's alerts end at 04:00, and a give-up is never crowded out by other alerts. Flags show as a badge on the site in Arrivals.
+- **The gate screen shows alerts.** Every self check-in pops up for the wardens covering that site ("ABC123 checked in at …"). A wrong pick or "check your booking email" is a high-priority alert: it stays until tapped, and plays a sound or vibrates where the phone allows. It reaches only a screen that is open, not a locked phone. A night's alerts end at 04:00, and a give-up is never crowded out by other alerts. On Arrivals, a car whose driver checked in at the sign carries a small green **"Checked in at sign 3:40pm"** badge on its row. It is display only: it never ticks the car in or changes its check-in time, so the warden still ticks it as usual. A wrong pick or give-up is the high-priority alert above; it has no badge.
 
 ### Booking
-- **A pill for every address on the booking map.** Each simple site is its own area (set up on Sites, see § 2). Tapping a pill opens that site's card plus its **three nearest** other sites with something to sell, in order of distance. A site with several types opens as an accordion, one with a single type is one choice. The "within 100m" note shows only for an area with several driveways, and under its own card.
+- **A pill for every address on the booking map.** Each simple site is its own area (set up on Sites, see § 2). Tapping a pill opens that site's card plus its **three nearest** other sites with something to sell, in order of distance. A site with several types opens as an accordion, one with a single type is one choice. The "within 100m" note shows only for an area with several driveways, and under its own card; the same rule decides whether the summary above the Pay button says "or within 100m". That summary also says "Arrive from 3:30pm. Earlier is easier." rather than a window.
 - **Getting Here shows dots, not addresses.** One dot per active site around Eden Park, no labels, no list. A tap opens that site's `/go/` page. The page says your confirmation has your exact address. `?block=` forwarding still works.
 - **A mobile number is required** on the booking form and in `create-checkout`.
 - **Extras only where they can be handed over.** A setting on each site, "Sells extras", off by default and on for 86 Paice only. Booking elsewhere has no extras step, and the server refuses extras on those bookings. A car with extras is only placed at a site that sells them.
-- **Confirmations tell the truth.** The "or a driveway within 100m" wording is gone: each booking names its exact driveway. "Arrive from 3:30pm. Earlier is easier." And the courtesy line, "You may be blocking someone in. Please be courteous, come back promptly, and answer your phone if we call.", appears on the booking page before payment, the confirmation email, the confirmation page and the check-in panel.
+- **Confirmations tell the truth.** The "or a driveway within 100m" wording is gone: each booking names its exact driveway. "Arrive from 3:30pm. Earlier is easier." And the courtesy line, "You may be blocking someone in. Please be courteous, come back promptly, and answer your phone if we call.", appears on the booking page before payment, the confirmation email, the confirmation page and the check-in panel. The email and the confirmation page also say the extras line ("Ponchos, earplugs and lolly bags are available on arrival") only for a site that sells extras, and the marshal / overflow line only for an area with more than one driveway on sale. A simple site has nobody there to say either.
 
 ### Gate screen
 - **An event's start time can be corrected** (operator only). It moves nothing else; the screen says "arrival windows and online close stay as they are".
@@ -45,7 +45,9 @@ Design: `docs/superpowers/specs/2026-11-30-hosts-december-release-design.md`.
 ## 2. Release steps for Andrew (in this order)
 
 0. **Before deploying, decide what happens to past nights.** In production, no night from August to November is settled (about 185 paid bookings). Once this release is live, settling any of them pays hosts by where the car parked (`own_cars`), at whatever split is in force at the time. If they should be paid the old way, **settle them on the gate screen BEFORE the release and BEFORE the split changes.** Also: "BLACKCAPS v India (ODI)" on 4 Nov is still marked `on_sale`.
-1. **Supabase first, then Cloudflare.**
+1. **Supabase first, then Cloudflare.** This applies to **staging too**: merging into `staging` deploys the static site at once, so apply the 7 migrations and deploy the 6 edge functions to the test project `uhdoverwvlxvyyctskle` first, or straight after the merge. Until they are there, `/go` check-in 404s and the extras step vanishes from staging.
+   - **Production gap.** Once the new `create-checkout` is deployed, the live form still calls the phone "optional" while the server refuses an empty phone. Keep the time between deploying `create-checkout` and the Cloudflare release short.
+   - **Before applying `20261201100000`,** confirm production's 86 Paice id is `22222222-2222-2222-2222-222222222222` (the migration switches extras on for it by id). It has been checked and is.
    1. Apply the migrations to `oxzwfemyavznykqixhvk`, one at a time, in this order:
       `20261130110000_talli_contact` · `20261201100000_talli_site_sells_extras` · `20261201110000_talli_set_event_time` · `20261201120000_talli_self_check_in` · `20261201130000_talli_host_application` · `20261201140000_talli_host_agreement` · `20261201150000_talli_pay_by_site`
       (Compare with `list_migrations` first: production may already have some of the earlier ones, and staging's `20261128`–`20261130` migrations for reviews, booking history and transfers must be there too.)
@@ -89,13 +91,14 @@ Design: `docs/superpowers/specs/2026-11-30-hosts-december-release-design.md`.
 ### Gate alerts (a real phone)
 - [ ] A self check-in pops up on an open gate screen for the right wardens only.
 - [ ] A wrong pick and a "check your booking email" are high priority: they stay until tapped, with **sound and vibration on a real phone**.
-- [ ] The flag badge shows on the site in Arrivals. Alerts stop at 04:00.
+- [ ] After a self check-in, the car's row in Arrivals shows a "Checked in at sign" badge with the time, and is still not ticked in. Alerts stop at 04:00.
 
 ### Booking
 - [ ] A pill per address on the map; tapping one shows its card plus the **nearest three** by distance. Try a fat-fingered tap beside a house, on a phone.
 - [ ] **Getting Here dots:** one per active site, no labels or list. **The two Gribblehirst dots overlap**, so check each can still be tapped and opens the right `/go/` page.
 - [ ] The **mobile is required**: the form refuses without it.
-- [ ] **Extras show only at 86 Paice.** Booking at any other site has no extras step.
+- [ ] **Extras show only at 86 Paice.** Booking at any other site has no extras step, and its email and confirmation page leave out the ponchos line.
+- [ ] **The marshal line** is in the email and on the confirmation page for an area with several driveways, and absent for a single-driveway site. The booking summary says "or within 100m" only for the former.
 - [ ] **Confirmation copy:** the booking page, email and confirmation page all carry the courtesy line, the exact driveway and "Arrive from 3:30pm. Earlier is easier.", with no "within 100m".
 
 ### Gate screen and settlement
