@@ -304,25 +304,23 @@ test('a car refunded in full is found, greyed, and cannot be ticked in', async (
 });
 
 test('a car that checked in at the sign shows a badge, and is still not ticked in', async ({ page }) => {
-  const rego = plate('GS');
-  made.push(rego);
-  const id = await rpc('hold_booking', {
-    p_event_id: FIX.night, p_property_id: FIX.gribAnchor, p_tier_code: 'standard',
-    p_email: 'gate.browser@example.com', p_rego: rego,
-  });
-  await rpc('confirm_booking', { p_booking_id: id, p_payment_intent_id: null });
-  await rest(`booking?id=eq.${id}`, { method: 'PATCH', body: {
-    self_checked_in_at: '2026-12-17T03:40:00Z', self_checked_in_property_id: FIX.gribAnchor,
+  // gribCar is booked for every test in this file; its row is marked, and
+  // put back, so no extra space is taken from the night.
+  const [car] = await rest(`booking?vehicle_rego=eq.${gribCar}&event_id=eq.${FIX.night}&select=id`);
+  const mark = (at) => rest(`booking?id=eq.${car.id}`, { method: 'PATCH', body: {
+    self_checked_in_at: at, self_checked_in_property_id: at ? FIX.gribAnchor : null,
   } });
-
-  await signedIn(page, 'wardenGrib');
-  await openNight(page);
-  const row = page.locator('#ad-list .ad-row', { hasText: rego });
-  await expect(row.locator('.ad-chip.is-signed')).toContainText(/Checked in at sign \d{1,2}:\d{2}\s?[ap]m/i);
-  // Display only: the gate has not ticked it, so it is still to arrive.
-  await expect(row).not.toHaveClass(/is-arrived/);
-  // And a car nobody signed for has no badge.
-  await expect(page.locator('#ad-list .ad-row', { hasText: gribCar }).locator('.ad-chip.is-signed')).toHaveCount(0);
+  await mark('2026-12-17T03:40:00Z');
+  try {
+    await signedIn(page, 'wardenGrib');
+    await openNight(page);
+    const row = page.locator('#ad-list .ad-row', { hasText: gribCar });
+    await expect(row.locator('.ad-chip.is-signed')).toContainText(/Checked in at sign \d{1,2}:\d{2}\s?[ap]m/i);
+    // Display only: the gate has not ticked it, so it is still to arrive.
+    await expect(row).not.toHaveClass(/is-arrived/);
+  } finally {
+    await mark(null);
+  }
 });
 
 /* ------------------------------------------------ alerts (Task 9)

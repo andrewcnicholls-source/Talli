@@ -166,6 +166,8 @@ async function confirmationAt(site) {
   await rest(`booking?id=eq.${id}`, { method: 'PATCH', body: { stripe_checkout_session_id: session } });
   const r = await callFn('get-booking', { session_id: session });
   assert.equal(r.status, 200, r.text);
+  // Given straight back: the other tests here count on the space.
+  await forget([rego]);
   return r.body;
 }
 
