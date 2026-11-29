@@ -2,7 +2,7 @@
 
 Last release: the November release (see `RELEASE-NOTES-2026-11.md`).
 Staging tip when this was written: `d22bb76` (28 Nov 2026).
-Branch `feature/hosts-december`, code at `6d579de` plus the commit that updates this file: 35 commits, 87 files, **7 migrations**, **6 edge functions to deploy** (one of them new), plus Cloudflare Pages changes.
+Branch `feature/hosts-december`, code at `b274958` plus the commit that updates this file: 37 commits, 87 files, **7 migrations**, **6 edge functions to deploy** (one of them new), plus Cloudflare Pages changes.
 Target: the night of Thu 17 Dec 2026 (Guns N' Roses). Code freeze 10 Dec.
 Design: `docs/superpowers/specs/2026-11-30-hosts-december-release-design.md`.
 
