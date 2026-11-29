@@ -291,7 +291,11 @@ test('an area with one driveway on the map has no "within 100m" note', async ({ 
 // driveways, and not to the one beside it that has one.
 test('under a type chip, only the multi-driveway card carries the note', async ({ page }) => {
   await berm(false); // 86 Paice: one driveway on the map. Gribblehurst: two.
-  await page.route('**/assets/vendor/leaflet/leaflet.js', (route) => route.abort());
+  // No map library at all, whatever the network allows: neither Leaflet nor
+  // Google (talli-config carries a Google key in every environment).
+  for (const lib of ['**/assets/vendor/leaflet/leaflet.js', '**://maps.googleapis.com/**', '**://maps.gstatic.com/**']) {
+    await page.route(lib, (route) => route.abort());
+  }
   await page.goto(`/events/${await seriesOf(FIX.night)}?night=${FIX.night}`);
   await page.locator('label.bk-chip', { hasText: 'Standard' }).click();
   const blocks = page.locator('#bk-blocks');
