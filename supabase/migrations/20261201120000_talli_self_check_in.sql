@@ -15,7 +15,8 @@
 --                           are the gate's: a QR scan is not a warden
 --                           seeing the car, and public code never moves
 --                           a booking.
---    self_check_in_try      one row per plate per night. Counts the
+--    self_check_in_try      one row per booked plate per night (a plate
+--                           with no booking tonight writes nothing). Counts the
 --                           sites tried that were not a match, however
 --                           they were tried (see "Two guesses" below).
 --                           Its row lock makes a double tap count once.
@@ -93,7 +94,8 @@ create table if not exists self_check_in_try (
 );
 
 comment on table self_check_in_try is
-  'One row per plate per night at the self check-in signs. wrong_picks '
+  'One row per plate per night at the self check-in signs, made only for a '
+  'plate booked tonight: one with no booking writes nothing. wrong_picks '
   'counts the sites tried for a plate booked tonight that were not a '
   'match, by pick or by calling at another slug; tried_property_ids is '
   'which, so the same attempt twice counts once. The first answers '
@@ -256,8 +258,45 @@ begin
     v_target := v_site;
   end if;
 
-  -- One plate, one night, one at a time: a double tap or a resend waits
-  -- here for the first to finish, then sees what it did.
+  -- Is this plate booked tonight at all? If not, nothing is written:
+  -- a stranger typing plates leaves no trace and no row to fill a table
+  -- with. A plate that is not booked has nothing to find and nothing to
+  -- lock out.
+  if not exists (select 1 from booking b
+                  where b.event_id = v_event.id
+                    and private.plate_key(b.vehicle_rego) = v_key
+                    and (b.status = 'paid'
+                         or (b.status = 'held'
+                             and (b.hold_expires_at is null or b.hold_expires_at > now())))) then
+    -- No booking on this plate tonight. Offer this block if it has space
+    -- online, else the nearest block that does, else nothing.
+    if v_event.online_sales_close_at is null or now() <= v_event.online_sales_close_at then
+      select coalesce(ap.lat, v_site.lat), coalesce(ap.lng, v_site.lng)
+        into v_origin_lat, v_origin_lng
+        from (select 1) one
+        left join block bl on bl.id = v_site.block_id
+        left join property ap on ap.id = bl.anchor_property_id;
+
+      select jsonb_build_object('event_id', v_event.id, 'block_id', s.block_id, 'spots_left', s.spots_left)
+        into v_book
+        from (select a.block_id, sum(a.spots_left)::integer as spots_left
+                from v_block_tier_availability a
+               where a.event_id = v_event.id
+               group by a.block_id) s
+        join block bl on bl.id = s.block_id
+        left join property ap on ap.id = bl.anchor_property_id
+       where s.spots_left > 0
+       order by (s.block_id is not distinct from v_site.block_id) desc,
+                private.great_circle_metres(v_origin_lat, v_origin_lng, ap.lat, ap.lng) nulls last,
+                bl.sort_order, bl.name
+       limit 1;
+    end if;
+
+    return jsonb_build_object('result', 'no_booking', 'book', v_book);
+  end if;
+
+  -- Booked tonight. One plate, one night, one at a time: a double tap or
+  -- a resend waits here for the first to finish, then sees what it did.
   insert into self_check_in_try (event_id, plate_key) values (v_event.id, v_key)
   on conflict (event_id, plate_key) do nothing;
   select * into v_try from self_check_in_try
@@ -296,71 +335,38 @@ begin
     return jsonb_build_object('result', 'checked_in', 'site', private.street_of(v_target.address, v_target.name));
   end if;
 
-  -- Not here. Is it booked anywhere tonight? The answer below says only
-  -- yes or no, never where.
-  if exists (select 1 from booking b
-              where b.event_id = v_event.id
-                and private.plate_key(b.vehicle_rego) = v_key
-                and (b.status = 'paid'
-                     or (b.status = 'held' and (b.hold_expires_at is null or b.hold_expires_at > now())))) then
-    -- A guess that missed, by pick or by slug. Each site counts once, so
-    -- a double tap or a resend is not a second guess.
-    if not (v_target.id = any (v_try.tried_property_ids)) then
-      update self_check_in_try
-         set wrong_picks = wrong_picks + 1,
-             tried_property_ids = tried_property_ids || v_target.id
-       where event_id = v_event.id and plate_key = v_key
-      returning * into v_try;
-    end if;
-
-    -- The second miss. That is the last guess; the gate takes it from here.
-    if v_try.wrong_picks >= 2 then
-      update self_check_in_try set gave_up_at = now()
-       where event_id = v_event.id and plate_key = v_key;
-      insert into gate_alert (event_id, property_id, booking_id, plate, kind, urgent)
-      values (v_event.id, v_site.id, null, v_key, 'gave_up', true)
-      on conflict (event_id, plate) where kind = 'gave_up' do nothing;
-      return jsonb_build_object('result', 'gave_up');
-    end if;
-
-    -- Every site selling tonight, by street, in name order. The right one
-    -- is somewhere in it and nothing says which.
-    return jsonb_build_object('result', 'pick_site', 'sites', (
-      select coalesce(jsonb_agg(jsonb_build_object('slug', s.slug, 'label', s.label)
-                                order by s.label, s.slug), '[]'::jsonb)
-        from (select p.slug, private.street_of(p.address, p.name) as label
-                from property p
-               where p.active and p.slug is not null
-                 and exists (select 1 from event_offer o
-                              where o.event_id = v_event.id and o.property_id = p.id
-                                and o.status in ('confirmed', 'pending'))) s));
+  -- Booked tonight, but not here: a guess that missed, by pick or by
+  -- slug. Each site counts once, so a double tap or a resend is not a
+  -- second guess. What is answered says only "not here", never where.
+  if not (v_target.id = any (v_try.tried_property_ids)) then
+    update self_check_in_try
+       set wrong_picks = wrong_picks + 1,
+           tried_property_ids = tried_property_ids || v_target.id
+     where event_id = v_event.id and plate_key = v_key
+    returning * into v_try;
   end if;
 
-  -- No booking on this plate tonight. Offer this block if it has space
-  -- online, else the nearest block that does, else nothing.
-  if v_event.online_sales_close_at is null or now() <= v_event.online_sales_close_at then
-    select coalesce(ap.lat, v_site.lat), coalesce(ap.lng, v_site.lng)
-      into v_origin_lat, v_origin_lng
-      from (select 1) one
-      left join block bl on bl.id = v_site.block_id
-      left join property ap on ap.id = bl.anchor_property_id;
-
-    select jsonb_build_object('event_id', v_event.id, 'block_id', s.block_id, 'spots_left', s.spots_left)
-      into v_book
-      from (select a.block_id, sum(a.spots_left)::integer as spots_left
-              from v_block_tier_availability a
-             where a.event_id = v_event.id
-             group by a.block_id) s
-      join block bl on bl.id = s.block_id
-      left join property ap on ap.id = bl.anchor_property_id
-     where s.spots_left > 0
-     order by (s.block_id is not distinct from v_site.block_id) desc,
-              private.great_circle_metres(v_origin_lat, v_origin_lng, ap.lat, ap.lng) nulls last,
-              bl.sort_order, bl.name
-     limit 1;
+  -- The second miss. That is the last guess; the gate takes it from here.
+  if v_try.wrong_picks >= 2 then
+    update self_check_in_try set gave_up_at = now()
+     where event_id = v_event.id and plate_key = v_key;
+    insert into gate_alert (event_id, property_id, booking_id, plate, kind, urgent)
+    values (v_event.id, v_site.id, null, v_key, 'gave_up', true)
+    on conflict (event_id, plate) where kind = 'gave_up' do nothing;
+    return jsonb_build_object('result', 'gave_up');
   end if;
 
-  return jsonb_build_object('result', 'no_booking', 'book', v_book);
+  -- Every site selling tonight, by street, in name order. The right one
+  -- is somewhere in it and nothing says which.
+  return jsonb_build_object('result', 'pick_site', 'sites', (
+    select coalesce(jsonb_agg(jsonb_build_object('slug', s.slug, 'label', s.label)
+                              order by s.label, s.slug), '[]'::jsonb)
+      from (select p.slug, private.street_of(p.address, p.name) as label
+              from property p
+             where p.active and p.slug is not null
+               and exists (select 1 from event_offer o
+                            where o.event_id = v_event.id and o.property_id = p.id
+                              and o.status in ('confirmed', 'pending'))) s));
 end;
 $function$;
 

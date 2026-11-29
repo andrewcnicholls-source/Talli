@@ -261,14 +261,19 @@ insert into b values ('cancelled', pg_temp.book('berm', 'GONE 1')),
 update booking set status = 'cancelled' where id = (select id from b where k = 'cancelled');
 update booking set status = 'refunded'  where id = (select id from b where k = 'refunded');
 update booking set hold_expires_at = now() - interval '1 minute' where id = (select id from b where k = 'lapsed');
+-- Asked first, counted after: one statement cannot see the rows its own
+-- calls write.
+create temp table t_gone as
+select array[pg_temp.ask('berm', 'gone1')->>'result', pg_temp.ask('86', 'gone2')->>'result',
+             pg_temp.ask('berm', 'gone3')->>'result', pg_temp.ask('86', 'gone3')->>'result'] as answers;
 select is(
-  array[pg_temp.ask('berm', 'gone1')->>'result', pg_temp.ask('86', 'gone2')->>'result',
-        pg_temp.ask('berm', 'gone3')->>'result', pg_temp.ask('86', 'gone3')->>'result'],
-  array['no_booking', 'no_booking', 'no_booking', 'no_booking'],
+  (select answers || (select count(*)::text from self_check_in_try where plate_key like 'GONE%') from t_gone),
+  array['no_booking', 'no_booking', 'no_booking', 'no_booking', '0'],
   'cancelled, refunded and lapsed bookings are not a match');
 
 -- --------------------------------------------------------- no booking
--- This block while it has space; else the nearest block with space by
+-- Nothing is written for a plate nobody booked tonight: no alert, and no
+-- try row for a stranger to fill the table with. This block while it has space; else the nearest block with space by
 -- the distance between anchors (an invented far block sorts first by
 -- name and order, so only distance puts Gribblehurst ahead of it);
 -- nothing when no block has space or online sales have closed.
@@ -320,7 +325,7 @@ insert into t_none select 4, pg_temp.ask('86', 'nobody1'), 'null'::jsonb;
 
 select is(
   (select row(jsonb_agg(answer order by n), pg_temp.alerts('nobody1'),
-              (select count(*)::int from self_check_in_try where plate_key = 'NOBODY1' and wrong_picks > 0))::text
+              (select count(*)::int from self_check_in_try where plate_key in ('NOBODY1', 'OTHER1')))::text
      from t_none),
   (select row(jsonb_agg(jsonb_build_object('result', 'no_booking', 'book', expect) order by n), 0, 0)::text
      from t_none),
@@ -333,10 +338,12 @@ select ok(
   and has_function_privilege('service_role', 'public.self_check_in(text, text, text)', 'execute')
   and not has_function_privilege('anon', 'private.plate_key(text)', 'execute')
   and not has_function_privilege('authenticated', 'private.plate_key(text)', 'execute')
-  and not has_table_privilege('anon', 'public.gate_alert', 'select')
-  and not has_table_privilege('authenticated', 'public.gate_alert', 'select')
-  and not has_table_privilege('anon', 'public.self_check_in_try', 'select')
-  and not has_table_privilege('authenticated', 'public.self_check_in_try', 'select'),
+  and not exists (
+    select 1
+      from unnest(array['anon', 'authenticated']) r(role),
+           unnest(array['public.gate_alert', 'public.self_check_in_try']) t(tbl),
+           unnest(array['select', 'insert', 'update', 'delete']) p(priv)
+     where has_table_privilege(r.role, t.tbl, p.priv)),
   'anon and authenticated cannot execute');
 
 select * from finish();

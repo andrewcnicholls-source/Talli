@@ -1078,6 +1078,13 @@ else
     fail "the test reset would hit the deletion guard — clear bookings and interest before events"
     printf '      booking:%s interest:%s event:%s\n' "${b:-none}" "${i:-none}" "${e:-none}"
   fi
+  # Fixture nights outlive a reset, so self check-in state must not: a
+  # plate locked out (gave_up) while device testing would stay locked.
+  if grep -q "^delete from gate_alert;" "$RESET" && grep -q "^delete from self_check_in_try;" "$RESET"; then
+    pass "the test reset clears self check-in alerts and tries"
+  else
+    fail "the test reset leaves gate_alert or self_check_in_try behind — a locked-out plate stays locked"
+  fi
 fi
 
 # ---------------------------------------------------------------------
