@@ -278,9 +278,12 @@ export function renderMessages(data) {
   list.forEach(function (m) {
     var li = make('li', 'ad-review ad-message' + (m.handled ? ' is-done' : ''));
     var head = make('div', 'ad-review-head');
-    head.appendChild(make('strong', null, m.name || m.email || m.phone));
+    var who = make('strong', null, m.name || m.email || m.phone);
+    if (m.topic === 'host') who.appendChild(make('span', 'ad-message-tag', 'Host application'));
+    head.appendChild(who);
     head.appendChild(make('span', 'ad-review-when', asDate(m.created_at)));
     li.appendChild(head);
+    if (m.address) li.appendChild(make('p', 'ad-message-address', m.address));
     li.appendChild(make('p', 'ad-review-text', m.message));
 
     var ways = make('p', 'ad-review-who');

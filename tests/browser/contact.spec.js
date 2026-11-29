@@ -13,9 +13,11 @@ const { test, expect, signedIn } = require('./fixtures');
 const { FIX, rest, rpc, plate, forget } = require('../lib/stack');
 
 const tag = `TEST contact browser ${crypto.randomBytes(3).toString('hex')}`;
+const hostTag = `TEST host browser ${crypto.randomBytes(3).toString('hex')}`;
 const made = [];
 test.afterAll(async () => {
   await rest(`contact_message?message=like.${encodeURIComponent(tag)}*`, { method: 'DELETE' });
+  await rest(`contact_message?message=like.${encodeURIComponent(hostTag)}*`, { method: 'DELETE' });
   await forget(made);
 });
 
@@ -68,4 +70,34 @@ test('a car’s sheet offers call and text, with the plate in the message', asyn
   expect(href).toContain('sms:0215550101?&body=');
   expect(href).toContain(rego);
   expect(href).toContain('your lights are on');
+});
+
+test('a neighbour applies to host a driveway, and Andrew sees it tagged on Insights', async ({ page }) => {
+  await page.goto('/host-your-driveway');
+  await expect(page.locator('body')).toContainText('Andrew will be in touch to come and have a look.');
+
+  // The address and a mobile are what Andrew needs to come and look.
+  await page.fill('#host-name', 'Pat');
+  await page.fill('#host-email', 'pat@example.com');
+  await page.fill('#host-note', `${hostTag}: I can fit about 4`);
+  await page.click('#host-submit');
+  await expect(page.locator('#host-error')).toContainText('address');
+
+  await page.fill('#host-address', '12 Example St, Sandringham');
+  await page.click('#host-submit');
+  await expect(page.locator('#host-error')).toContainText('mobile');
+
+  await page.fill('#host-phone', '021 555 0102');
+  await page.click('#host-submit');
+  await expect(page.locator('#host-done')).toBeVisible();
+  await expect(page.locator('#host-form')).toBeHidden();
+
+  await signedIn(page, 'operator');
+  await page.goto('/admin');
+  await expect(page.locator('#ad-app')).toBeVisible();
+  await page.click('#ad-tab-insights');
+  const msg = page.locator('#ad-messages .ad-message', { hasText: hostTag });
+  await expect(msg).toBeVisible();
+  await expect(msg.locator('.ad-message-tag')).toHaveText('Host application');
+  await expect(msg).toContainText('12 Example St, Sandringham');
 });

@@ -11,6 +11,11 @@
 //  arrived, because it did. With no RESEND_API_KEY (the test project)
 //  the email step is skipped and the message waits on Insights.
 //
+//  The same function takes the "Host your driveway" application
+//  (topic 'host', with an address). It is stored the same way and
+//  emailed with the address in the subject, so Andrew can tell it from
+//  a question at a glance.
+//
 //  A form field no person can see ('website') is the honeypot. A bot
 //  that fills it is told thank you and nothing is stored or sent.
 // =====================================================================
@@ -53,7 +58,10 @@ const named = (err: { message?: string }) => {
 
 const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '')
 
-type Message = { id: string; name: string; email: string; phone: string; message: string }
+type Message = {
+  id: string; name: string; email: string; phone: string; message: string
+  topic: string; address: string
+}
 
 async function emailIt(m: Message): Promise<void> {
   const key = Deno.env.get('RESEND_API_KEY')
@@ -62,15 +70,19 @@ async function emailIt(m: Message): Promise<void> {
     return
   }
   const who = m.name || m.email || m.phone
+  const host = m.topic === 'host'
   const body = [
     m.message,
     '',
     '—',
+    ...(host ? [`Driveway: ${m.address}`] : []),
     `From: ${m.name || '(no name)'}`,
     `Email: ${m.email || '(none)'}`,
     `Phone: ${m.phone || '(none)'}`,
     '',
-    'Sent from the contact form on talli.co.nz. Also on the gate screen, Insights tab.',
+    host
+      ? 'Sent from Host your driveway on talli.co.nz. Also on the gate screen, Insights tab.'
+      : 'Sent from the contact form on talli.co.nz. Also on the gate screen, Insights tab.',
   ].join('\n')
 
   const res = await fetch(RESEND_ENDPOINT, {
@@ -82,7 +94,7 @@ async function emailIt(m: Message): Promise<void> {
       // No email given: replying would go to ourselves, so leave it out
       // and the phone number in the body is how to answer.
       ...(m.email ? { reply_to: m.email } : {}),
-      subject: `Website message from ${who}`,
+      subject: host ? `Host application — ${m.address}` : `Website message from ${who}`,
       text: body,
     }),
   })
@@ -114,6 +126,8 @@ serve('submit-contact', async (req) => {
     email: text(body.email),
     phone: text(body.phone),
     message: text(body.message),
+    topic: text(body.topic) || 'contact',
+    address: text(body.address),
   }
 
   const { data, error } = await db.rpc('submit_contact', {
@@ -121,6 +135,8 @@ serve('submit-contact', async (req) => {
     p_name: m.name || null,
     p_email: m.email || null,
     p_phone: m.phone || null,
+    p_topic: m.topic,
+    p_address: m.address || null,
   })
   if (error) {
     const out = named(error)

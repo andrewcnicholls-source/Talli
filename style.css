@@ -3201,3 +3201,11 @@ body.ad-guide-open { overflow: hidden; }
 }
 .ad-message.is-done { opacity: 0.55; }
 .ad-message-done { margin-top: 6px; }
+
+/* Gate screen: the tag on a Host your driveway application, on Insights. */
+.ad-message-tag {
+  display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 10px;
+  background: var(--blue-tint); color: var(--blue);
+  font-size: 0.74rem; font-weight: 500; letter-spacing: 0.04em; text-transform: uppercase;
+}
+.ad-message-address { margin: 4px 0 0; font-weight: 500; }

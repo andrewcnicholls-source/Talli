@@ -80,6 +80,7 @@ export const STATIC_PAGES = [
   '/eden-park',
   '/terms',
   '/privacy',
+  '/host-your-driveway',
 ];
 
 // --- reading the database --------------------------------------------------

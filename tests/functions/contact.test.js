@@ -71,3 +71,32 @@ test('the operator lists and ticks off messages; a warden is refused', async () 
     assert.equal(w.body.code, 'OPERATOR_ONLY', action);
   }
 });
+
+test('a host application is stored with its topic and address, and needs both address and mobile', async () => {
+  const msg = `${tag} I can fit about 4`;
+  const r = await send({ message: msg, name: 'Pat', email: 'pat@example.com', phone: '021 555 0102',
+    topic: 'host', address: '12 Example St, Sandringham' });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  const rows = await rest(`contact_message?message=eq.${encodeURIComponent(msg)}&select=topic,address,phone`);
+  assert.deepEqual(rows, [{ topic: 'host', address: '12 Example St, Sandringham', phone: '021 555 0102' }]);
+
+  const noAddress = await send({ message: `${tag} x`, email: 'pat@example.com', phone: '021 555 0102', topic: 'host' });
+  assert.equal(noAddress.body.code, 'NO_ADDRESS');
+  const noPhone = await send({ message: `${tag} x`, email: 'pat@example.com', topic: 'host', address: '12 Example St' });
+  assert.equal(noPhone.body.code, 'NO_PHONE');
+});
+
+test('the host honeypot keeps nothing', async () => {
+  const r = await send({ message: `${tag} host bot`, email: 'bot@example.com', phone: '021 555 0103',
+    topic: 'host', address: '1 Spam St', website: 'http://spam.example' });
+  assert.equal(r.status, 200);
+  const rows = await rest(`contact_message?message=eq.${encodeURIComponent(`${tag} host bot`)}&select=id`);
+  assert.equal(rows.length, 0);
+});
+
+test('the operator list tells a host application from a message', async () => {
+  const list = await gate('operator', { action: 'contact_messages' });
+  const mine = list.body.messages.find((m) => m.message === `${tag} I can fit about 4`);
+  assert.equal(mine.topic, 'host');
+  assert.equal(mine.address, '12 Example St, Sandringham');
+});
