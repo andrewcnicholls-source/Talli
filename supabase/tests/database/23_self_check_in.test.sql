@@ -8,8 +8,9 @@
 --  self_checked_in_* columns and never by checked_in_at or property_id;
 --  a plate booked in another block is offered every site tonight with
 --  nothing marking the right one, and the answer is the same wherever
---  the car is booked; one wrong pick gives up, for good, with one urgent
---  alert; a repeat changes nothing; a plate booked twice checks in the
+--  the car is booked; a miss after that, by pick or by calling at another
+--  site's slug, gives up for good with one urgent alert, so the slugs
+--  cannot be walked to find a car; a repeat changes nothing; a plate booked twice checks in the
 --  booking here; no booking offers this block, the nearest block with
 --  space, or nothing; and only the service role can call it. Rolled back.
 --
@@ -21,7 +22,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set search_path = public, extensions;
 
-select plan(12);
+select plan(14);
 
 create temp table fx (k text primary key, id uuid);
 insert into fx values
@@ -143,59 +144,63 @@ select is(
 -- Booked at the Gribblehurst neighbour, scanned 86 Paice, picked the
 -- Gribblehurst anchor: same block, so right.
 insert into b values ('else2', pg_temp.book('gn', 'ELSE 2'));
-create temp table t_pick as select pg_temp.ask('86', 'else2', 'ga') as answer;
+create temp table t_pick as
+select pg_temp.ask('86', 'else2') as scan, pg_temp.ask('86', 'else2', 'ga') as answer;
 select is(
-  (select row(t.answer, bk.self_checked_in_property_id, bk.property_id, bk.checked_in_at,
+  (select row(t.scan->>'result', t.answer, bk.self_checked_in_property_id, bk.property_id, bk.checked_in_at,
               (select row(a.kind, a.urgent, a.property_id)::text from gate_alert a where a.plate = 'ELSE2'),
               (select wrong_picks from self_check_in_try where plate_key = 'ELSE2'))::text
      from t_pick t, booking bk where bk.id = (select id from b where k = 'else2')),
-  row(jsonb_build_object('result', 'checked_in', 'site', 'Gribblehurst Road'), pg_temp.fx('ga'),
-      pg_temp.fx('gn'), null::timestamptz, row('checked_in', false, pg_temp.fx('ga'))::text, 0)::text,
+  row('pick_site', jsonb_build_object('result', 'checked_in', 'site', 'Gribblehurst Road'), pg_temp.fx('ga'),
+      pg_temp.fx('gn'), null::timestamptz, row('checked_in', false, pg_temp.fx('ga'))::text, 1)::text,
   'right pick checks in');
 
 -- --------------------------------------------------------- wrong pick
--- Booked at the Gribblehurst anchor, scanned 86 Paice, picked the berm.
--- Gives up; a later right pick, and a scan at the right site, still
--- give up; one urgent alert at the scanned site, with no booking on it.
+-- Booked at the Gribblehurst anchor, scanned 86 Paice (the free miss),
+-- picked the berm. Gives up; a later right pick, and a scan at the right
+-- site, still give up; one urgent alert at the scanned site, with no
+-- booking on it.
 insert into b values ('wrong', pg_temp.book('ga', 'WRONG 1'));
 create temp table t_wrong as
-select pg_temp.ask('86', 'wrong1', 'berm') as first,
+select pg_temp.ask('86', 'wrong1')          as scan,
+       pg_temp.ask('86', 'wrong1', 'berm') as first,
        pg_temp.ask('86', 'wrong1', 'ga')   as then_right,
        pg_temp.ask('ga', 'wrong1')         as at_the_site;
 select is(
-  (select row(t.first, t.then_right, t.at_the_site,
+  (select row(t.scan->>'result', t.first, t.then_right, t.at_the_site,
               (select row(wrong_picks, gave_up_at is not null)::text from self_check_in_try
                 where plate_key = 'WRONG1' and event_id = pg_temp.fx('night')),
               (select string_agg(row(a.kind, a.urgent, a.property_id, a.booking_id is null)::text, ';')
                  from gate_alert a where a.plate = 'WRONG1'),
               bk.self_checked_in_at, bk.self_checked_in_property_id)::text
      from t_wrong t, booking bk where bk.id = (select id from b where k = 'wrong')),
-  row(jsonb_build_object('result', 'gave_up'), jsonb_build_object('result', 'gave_up'),
-      jsonb_build_object('result', 'gave_up'), row(1, true)::text,
+  row('pick_site', jsonb_build_object('result', 'gave_up'), jsonb_build_object('result', 'gave_up'),
+      jsonb_build_object('result', 'gave_up'), row(2, true)::text,
       row('gave_up', true, pg_temp.fx('86'), true)::text, null::timestamptz, null::uuid)::text,
   'one wrong pick gives up and alerts urgent once');
 
 -- --------------------------------------------------------- repeat
 -- A double tap on Check in: the first time stands and one alert is
--- made. A double tap on a wrong pick: counted once, alerted once.
+-- made. A double tap at the wrong sign is one miss, not two; a double
+-- tap on the wrong pick after it gives up once, alerted once.
 insert into b values ('twice', pg_temp.book('86', 'TWICE 1')), ('twice2', pg_temp.book('ga', 'TWICE 2'));
 create temp table t_twice (n int, answer jsonb);
 insert into t_twice values (1, pg_temp.ask('86', 'twice1'));
 update booking set self_checked_in_at = '2026-01-01 00:00+13' where id = (select id from b where k = 'twice');
 insert into t_twice values (2, pg_temp.ask('86', 'TWICE-1')),
-                           (3, pg_temp.ask('86', 'twice2', 'berm')),
-                           (4, pg_temp.ask('86', 'twice2', 'berm'));
+                           (3, pg_temp.ask('86', 'twice2')),
+                           (4, pg_temp.ask('86', 'twice2')),
+                           (5, pg_temp.ask('86', 'twice2', 'berm')),
+                           (6, pg_temp.ask('86', 'twice2', 'berm'));
 select is(
-  (select row((select jsonb_agg(answer order by n) from t_twice),
+  (select row((select array_agg(coalesce(answer->>'site', answer->>'result') order by n) from t_twice),
+              (select answer from t_twice where n = 3) = (select answer from t_twice where n = 4),
               bk.self_checked_in_at, pg_temp.alerts('twice1'),
               (select wrong_picks from self_check_in_try where plate_key = 'TWICE2'),
               pg_temp.alerts('twice2'))::text
      from booking bk where bk.id = (select id from b where k = 'twice')),
-  row(jsonb_build_array(jsonb_build_object('result', 'checked_in', 'site', '86 Paice Avenue'),
-                        jsonb_build_object('result', 'checked_in', 'site', '86 Paice Avenue'),
-                        jsonb_build_object('result', 'gave_up'),
-                        jsonb_build_object('result', 'gave_up')),
-      '2026-01-01 00:00+13'::timestamptz, 1, 1, 1)::text,
+  row(array['86 Paice Avenue', '86 Paice Avenue', 'pick_site', 'pick_site', 'gave_up', 'gave_up'],
+      true, '2026-01-01 00:00+13'::timestamptz, 1, 2, 1)::text,
   'repeat is idempotent');
 
 -- --------------------------------------------------------- double booking
@@ -212,18 +217,53 @@ select is(
       null::timestamptz, (select id from b where k = 'twoga')::text)::text,
   'double booking checks in the one here');
 
+-- --------------------------------------------------------- walking the slugs
+-- Nobody has to scan a sign to send its slug. A stranger with a plate
+-- booked at the Gribblehurst neighbour calls at 86 Paice (the free miss),
+-- then at the berm (the second miss: gave up), then at the right site:
+-- still gave up, so where the car is never comes back. Nothing is
+-- checked in, and one urgent alert is made, at the second slug.
+insert into b values ('walk', pg_temp.book('gn', 'WALK 1', 'priority'));
+create temp table t_walk as
+select pg_temp.ask('86', 'walk1')   as first_slug,
+       pg_temp.ask('berm', 'walk1') as second_slug,
+       pg_temp.ask('gn', 'walk1')   as right_slug,
+       pg_temp.ask('ga', 'walk1')   as same_block;
+select is(
+  (select row(t.first_slug->>'result', t.second_slug, t.right_slug, t.same_block,
+              (select wrong_picks from self_check_in_try where plate_key = 'WALK1'),
+              (select string_agg(row(a.kind, a.urgent, a.property_id)::text, ';')
+                 from gate_alert a where a.plate = 'WALK1'),
+              bk.self_checked_in_at)::text
+     from t_walk t, booking bk where bk.id = (select id from b where k = 'walk')),
+  row('pick_site', jsonb_build_object('result', 'gave_up'), jsonb_build_object('result', 'gave_up'),
+      jsonb_build_object('result', 'gave_up'), 2,
+      row('gave_up', true, pg_temp.fx('berm'))::text, null::timestamptz)::text,
+  'direct calls at other slugs count as attempts');
+
+-- --------------------------------------------------------- right first time
+insert into b values ('first', pg_temp.book('gn', 'FIRST 1'));
+create temp table t_first as select pg_temp.ask('gn', 'first 1') as answer;
+select is(
+  (select row(t.answer, bk.self_checked_in_property_id,
+              (select row(wrong_picks, gave_up_at)::text from self_check_in_try where plate_key = 'FIRST1'))::text
+     from t_first t, booking bk where bk.id = (select id from b where k = 'first')),
+  row(jsonb_build_object('result', 'checked_in', 'site', 'Gribblehurst Road'), pg_temp.fx('gn'),
+      row(0, null::timestamptz)::text)::text,
+  'a correct first scan still checks in');
+
 -- --------------------------------------------------------- not a match
 -- Cancelled, expired, refunded and lapsed holds are not bookings tonight.
 insert into b values ('cancelled', pg_temp.book('berm', 'GONE 1')),
                      ('refunded',  pg_temp.book('86', 'GONE 2', 'valet')),
-                     ('lapsed',    hold_booking(pg_temp.fx('night'), pg_temp.fx('gn'), 'priority',
+                     ('lapsed',    hold_booking(pg_temp.fx('night'), pg_temp.fx('berm'), 'standard',
                                       'self.checkin@example.com', 'Invented Driver', null, 'GONE 3'));
 update booking set status = 'cancelled' where id = (select id from b where k = 'cancelled');
 update booking set status = 'refunded'  where id = (select id from b where k = 'refunded');
 update booking set hold_expires_at = now() - interval '1 minute' where id = (select id from b where k = 'lapsed');
 select is(
   array[pg_temp.ask('berm', 'gone1')->>'result', pg_temp.ask('86', 'gone2')->>'result',
-        pg_temp.ask('gn', 'gone3')->>'result', pg_temp.ask('86', 'gone3')->>'result'],
+        pg_temp.ask('berm', 'gone3')->>'result', pg_temp.ask('86', 'gone3')->>'result'],
   array['no_booking', 'no_booking', 'no_booking', 'no_booking'],
   'cancelled, refunded and lapsed bookings are not a match');
 
@@ -260,6 +300,12 @@ select 1, pg_temp.ask('86', 'nobody1'), pg_temp.space((select block_id from prop
 update offer_tier set manually_sold_out = true
  where event_offer_id in (select id from event_offer where event_id = pg_temp.fx('night')
                              and property_id in (pg_temp.fx('86'), pg_temp.fx('berm')));
+-- The bookings above filled Gribblehurst; give it room, so it is the
+-- near block with space and the far one is the one passed over.
+update offer_tier set capacity = capacity + 3
+ where code = 'standard'
+   and event_offer_id = (select id from event_offer where event_id = pg_temp.fx('night')
+                            and property_id = pg_temp.fx('ga'));
 insert into t_none
 select 2, pg_temp.ask('berm', 'nobody1'), pg_temp.space((select block_id from property where id = pg_temp.fx('ga')));
 

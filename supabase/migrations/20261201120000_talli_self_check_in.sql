@@ -15,11 +15,11 @@
 --                           are the gate's: a QR scan is not a warden
 --                           seeing the car, and public code never moves
 --                           a booking.
---    self_check_in_try      one row per plate per night. Counts wrong
---                           picks; one wrong pick gives up for the night,
---                           so the pick list cannot be walked to find a
---                           car. Its row lock makes a double tap count
---                           once. Service role only.
+--    self_check_in_try      one row per plate per night. Counts the
+--                           sites tried that were not a match, however
+--                           they were tried (see "Two guesses" below).
+--                           Its row lock makes a double tap count once.
+--                           Service role only.
 --    gate_alert             what the gate screen is told: a car checked
 --                           in (once per booking), or a driver who gave
 --                           up (urgent, once per plate per night).
@@ -46,6 +46,27 @@
 --  (booked_property_id): the 86 Paice yard and the 84 berm are one area,
 --  and a car booked at one and parked at the other is checked in.
 --
+--  Two guesses, then the gate. The slug is not proof of a scan: anyone
+--  can call the edge function with any site's slug and a plate. So any
+--  attempt on a plate booked tonight that does not match counts against
+--  it, whether it came as a pick from the list or as a call at another
+--  site's slug. The first is free and answers pick_site ("Have you parked
+--  in the right spot?"). The second gives up: gave_up for that plate for
+--  the rest of the night, at every sign, the right one included. A
+--  stranger walking the slugs gets two guesses and loses the plate on the
+--  second. Counted per site tried, so a double tap or a resend of the
+--  same attempt is not a second guess.
+--
+--  The lockout is deliberate (Andrew's design). A real driver who ends up
+--  there is told "Check your booking email", and the gate screen gets an
+--  urgent alert at the sign they scanned; a warden goes to them and
+--  checks them in from the gate screen. Self check-in is a convenience,
+--  never the only way in.
+--
+--  The legitimate flows are unchanged: a scan at the right sign checks in
+--  at once; a scan at the wrong sign answers pick_site, and the right
+--  pick from it checks in.
+--
 --  Additive: two columns, two tables, four functions.
 -- =====================================================================
 
@@ -67,13 +88,17 @@ create table if not exists self_check_in_try (
   plate_key   text not null,
   wrong_picks integer not null default 0,
   gave_up_at  timestamptz,
+  tried_property_ids uuid[] not null default '{}',
   primary key (event_id, plate_key)
 );
 
 comment on table self_check_in_try is
   'One row per plate per night at the self check-in signs. wrong_picks '
-  'counts picks of the wrong site; the first sets gave_up_at and every '
-  'answer for that plate that night is then gave_up. Service role only.';
+  'counts the sites tried for a plate booked tonight that were not a '
+  'match, by pick or by calling at another slug; tried_property_ids is '
+  'which, so the same attempt twice counts once. The first answers '
+  'pick_site; the second sets gave_up_at, and every answer for that plate '
+  'that night is then gave_up. Service role only.';
 
 alter table self_check_in_try enable row level security;
 revoke all on self_check_in_try from public, anon, authenticated;
@@ -278,11 +303,19 @@ begin
                 and private.plate_key(b.vehicle_rego) = v_key
                 and (b.status = 'paid'
                      or (b.status = 'held' and (b.hold_expires_at is null or b.hold_expires_at > now())))) then
-    if p_picked_slug is not null then
-      -- The wrong pick. One is all there is.
+    -- A guess that missed, by pick or by slug. Each site counts once, so
+    -- a double tap or a resend is not a second guess.
+    if not (v_target.id = any (v_try.tried_property_ids)) then
       update self_check_in_try
          set wrong_picks = wrong_picks + 1,
-             gave_up_at = now()
+             tried_property_ids = tried_property_ids || v_target.id
+       where event_id = v_event.id and plate_key = v_key
+      returning * into v_try;
+    end if;
+
+    -- The second miss. That is the last guess; the gate takes it from here.
+    if v_try.wrong_picks >= 2 then
+      update self_check_in_try set gave_up_at = now()
        where event_id = v_event.id and plate_key = v_key;
       insert into gate_alert (event_id, property_id, booking_id, plate, kind, urgent)
       values (v_event.id, v_site.id, null, v_key, 'gave_up', true)
