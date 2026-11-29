@@ -149,15 +149,15 @@ a:focus-visible, button:focus-visible {
 /* Getting Here for a booked block: who meets you, said before the buttons. */
 .gh-note { margin: 0 0 16px; font-size: 1.05rem; line-height: 1.5; }
 
-/* Getting Here: every parking area, each to its /go/ page (plan A4). */
-.gh-areas { list-style: none; display: grid; gap: 1px; background: var(--line); border: 1px solid var(--line); margin-bottom: 24px; }
-.gh-area { background: var(--white); }
-.gh-area-link { display: flex; flex-direction: column; gap: 4px; padding: 18px 20px; }
-.gh-area-link:hover { background: var(--blue-tint); }
-.gh-area-link:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
-.gh-area-name { font-size: 1.15rem; font-weight: 500; }
-.gh-area-meta { font-size: 0.92rem; font-weight: 300; color: #3A3A36; }
-.gh-area-go { font-size: 0.9rem; color: var(--blue); font-weight: 500; }
+/* Getting Here: a plain dot per parking site, no label (plan A4). The box
+   is a 28px touch target; the dot inside is smaller. */
+.gh-dot { background: none; border: 0; width: 28px; height: 28px; cursor: pointer; }
+.gh-dot::before { content: ''; position: absolute; left: 6px; top: 6px; width: 16px; height: 16px;
+  border-radius: 50%; background: var(--blue); border: 2px solid #fff; box-sizing: border-box;
+  box-shadow: 0 1px 4px rgba(0,0,0,.4); }
+.gh-dot:hover::before { background: #1a3a8a; }
+.gh-dot:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; border-radius: 50%; }
+.gh-dot-g { margin: -14px 0 0 -14px; }
 
 .section-label {
   font-size: 0.76rem;

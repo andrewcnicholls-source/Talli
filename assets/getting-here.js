@@ -1,24 +1,26 @@
 /* =====================================================================
    Talli Parking — Getting Here
 
-   Every area Talli parks in, each linking to its /go/<slug> page (plan
-   A4): the directions, the pictures of where to park, and what is on
-   next. That page is what a customer's confirmation and the Locate Us
-   card open; this one is for someone who has not booked yet, or who
-   came in from the menu.
+   A map of plain dots: one per active site, Eden Park in the middle.
+   There is one area per house now, so a list of every host's address is
+   exactly what this page must not be. A dot has no label; its accessible
+   name is "Parking site N — directions". Tapping one opens that site's
+   own /go/<slug> page (plan A4): the directions, the pictures of where
+   to park, and what is on next. The booking confirmation has the exact
+   address; this page is for someone who has not booked yet, or who came
+   in from the menu.
 
    ?block=<id> is the address confirmations used before /go/ existed.
    It still works: it forwards to that block's /go/ page. If the block
-   cannot be found it says so and lists the areas, rather than guessing
+   cannot be found it says so and draws the dots, rather than guessing
    one. Wrong directions are worse than none: the customer still has
    the address in their email.
 
-   Above the list, a map: Eden Park in the middle and one pill per area at
-   its anchor house, as on the booking page. Tapping a pill opens that
-   area's /go/ page. The map is a nicety — the list below it is the page.
+   When the map cannot be drawn there is nothing to fall back to but the
+   words: the intro sentence and the email link.
 
-   Read with the anon key from `block` and `property`, which the booking
-   page already reads: an address and a position, nothing private.
+   Read with the anon key from `property`, which the booking page already
+   reads: a slug and a position, nothing private.
    ===================================================================== */
 (function () {
   'use strict';
@@ -50,73 +52,58 @@
     note.hidden = !message;
   }
 
-  // The street part of an address: "12 Example Road, Sandringham" → the
-  // first part. Enough to recognise, without the suburb every one shares.
-  function street(address) {
-    return String(address || '').split(',')[0].replace(/\s*\(.*?\)\s*/g, ' ').trim();
+  // The intro, and the one thing to do when the map cannot help.
+  var INTRO = "Talli parks in driveways around Sandringham, a few minutes' walk from Eden Park. " +
+    'Your booking confirmation has your exact address and directions.';
+
+  function fallback() {
+    var note = el('gh-note');
+    note.textContent = INTRO + ' ';
+    var a = make('a', null, 'bookings@talli.co.nz');
+    a.href = 'mailto:bookings@talli.co.nz';
+    note.appendChild(a);
+    note.hidden = false;
+    var box = el('gh-map');
+    if (box) box.hidden = true;
   }
 
-  function showAreas(blocks) {
-    var list = el('gh-areas');
-    list.innerHTML = '';
-    blocks.forEach(function (b) {
-      var anchor = b.anchor || {};
-      var li = make('li', 'gh-area');
-      var a = make('a', 'gh-area-link');
-      a.href = '/go/' + encodeURIComponent(b.slug);
-      a.appendChild(make('span', 'gh-area-name', street(anchor.address) || b.name));
-      var meta = [];
-      if (anchor.walk_minutes != null) meta.push(anchor.walk_minutes + ' min walk to Eden Park');
-      a.appendChild(make('span', 'gh-area-meta', meta.join(' · ')));
-      a.appendChild(make('span', 'gh-area-go', 'Directions →'));
-      li.appendChild(a);
-      list.appendChild(li);
+  // One dot per site, in the order read. The name is a number, never an
+  // address: "Parking site 3 — directions".
+  function showSites(rows) {
+    var sites = rows.filter(function (p) {
+      return p.slug && p.lat != null && p.lng != null;
+    }).map(function (p, i) {
+      return {
+        at: [Number(p.lat), Number(p.lng)],
+        name: 'Parking site ' + (i + 1) + ' — directions',
+        href: '/go/' + encodeURIComponent(p.slug),
+      };
     });
-    el('gh-areas-wrap').hidden = !blocks.length;
-    drawMap(blocks);
-    if (!blocks.length) {
-      say('We could not find any parking areas just now. Email bookings@talli.co.nz and we will tell you where to come.');
-    }
+    drawMap(sites);
   }
 
   // Eden Park's main entrance area, as on the booking page.
   var EDEN_PARK = [-36.8749, 174.7448];
 
-  function escapeHtml(v) {
-    return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) {
-      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
-    });
-  }
-
-  // One pill per area at its anchor, framed around Eden Park (every point
-  // mirrored through the stadium, so it sits in the middle). Areas with no
-  // position are only in the list. Google Maps, as on the booking page,
-  // when there is a key and it loads; OpenStreetMap only if it will not.
-  function drawMap(blocks) {
+  // One dot per site, framed around Eden Park (every point mirrored
+  // through the stadium, so it sits in the middle). Google Maps, as on the
+  // booking page, when there is a key and it loads; OpenStreetMap only if
+  // it will not. If neither can draw, the words are all there is.
+  function drawMap(sites) {
     var box = el('gh-map');
-    if (!box) return;
-    var placed = blocks.filter(function (b) {
-      return b.anchor && b.anchor.lat != null && b.anchor.lng != null;
-    });
-    if (!placed.length) { box.hidden = true; return; }
-    var areas = placed.map(function (b) {
-      return {
-        at: [Number(b.anchor.lat), Number(b.anchor.lng)],
-        name: street(b.anchor.address) || b.name,
-        href: '/go/' + encodeURIComponent(b.slug),
-      };
-    });
+    if (!box || !sites.length) { fallback(); return; }
     var framed = [EDEN_PARK];
-    areas.forEach(function (a) {
+    sites.forEach(function (a) {
       framed.push(a.at, [2 * EDEN_PARK[0] - a.at[0], 2 * EDEN_PARK[1] - a.at[1]]);
     });
+    el('gh-areas-wrap').hidden = false;
     box.hidden = false;
     if (CFG.googleMapsKey) {
       loadGoogleMaps()
-        .then(function () { drawGoogle(box, areas, framed); })
-        .catch(function () { drawOsm(box, areas, framed); });
+        .then(function () { drawGoogle(box, sites, framed); })
+        .catch(function () { drawOsm(box, sites, framed); });
     } else {
-      drawOsm(box, areas, framed);
+      drawOsm(box, sites, framed);
     }
   }
 
@@ -137,13 +124,14 @@
   }
 
   // A piece of HTML pinned to a point, styled by the booking page's CSS.
-  function htmlOverlay(g, at, className, html, onClick) {
+  function htmlOverlay(g, at, className, html, onClick, site) {
     var ov = new g.OverlayView();
     var div = null;
     ov.onAdd = function () {
       div = document.createElement('div');
       div.className = className;
       div.innerHTML = html;
+      if (site) dotAttrs(div, site);
       div.style.position = 'absolute';
       if (onClick) {
         div.style.cursor = 'pointer';
@@ -159,6 +147,17 @@
     };
     ov.onRemove = function () { if (div && div.parentNode) div.parentNode.removeChild(div); div = null; };
     return ov;
+  }
+
+  // What makes a div a dot a screen reader can use and a test can find.
+  function dotAttrs(node, site) {
+    node.setAttribute('role', 'link');
+    node.setAttribute('tabindex', '0');
+    node.setAttribute('aria-label', site.name);
+    node.setAttribute('data-href', site.href);
+    node.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') window.location.href = site.href;
+    });
   }
 
   function drawGoogle(box, areas, framed) {
@@ -181,10 +180,8 @@
       '<span class="bk-map-venue-dot" aria-hidden="true"></span>' +
       '<span class="bk-map-venue-name">Eden Park</span>').setMap(gmap);
     areas.forEach(function (a) {
-      htmlOverlay(g, a.at, 'bk-map-pin',
-        '<span class="bk-map-pill" title="' + escapeHtml(a.name) + ' — directions">' +
-          escapeHtml(a.name) + '</span>',
-        function () { window.location.href = a.href; }).setMap(gmap);
+      htmlOverlay(g, a.at, 'gh-dot gh-dot-g',
+        '', function () { window.location.href = a.href; }, a).setMap(gmap);
     });
     var bounds = new g.LatLngBounds();
     framed.forEach(function (pt) { bounds.extend({ lat: pt[0], lng: pt[1] }); });
@@ -197,7 +194,7 @@
 
   // The fallback: OpenStreetMap through the vendored Leaflet.
   function drawOsm(box, areas, framed) {
-    if (!window.L) { box.hidden = true; return; }
+    if (!window.L) { fallback(); return; }
 
     var map = window.L.map(box, { scrollWheelZoom: false, tap: true, zoomControl: false });
     window.L.control.zoom({ position: 'bottomright' }).addTo(map);
@@ -223,14 +220,17 @@
     areas.forEach(function (a) {
       var marker = window.L.marker(a.at, {
         icon: window.L.divIcon({
-          className: 'bk-map-pin',
-          html: '<span class="bk-map-pill">' + escapeHtml(a.name) + '</span>',
-          iconSize: [0, 0],
-          iconAnchor: [0, 0],
+          className: 'gh-dot',
+          html: '',
+          iconSize: [28, 28],
+          iconAnchor: [14, 14],
         }),
-        title: a.name + ' — directions',
+        keyboard: false,
         riseOnHover: true,
-      }).addTo(map);
+      });
+      // The icon's element exists only once the map has a view (set below).
+      marker.on('add', function () { dotAttrs(marker.getElement(), a); });
+      marker.addTo(map);
       marker.on('click', function () { window.location.href = a.href; });
     });
 
@@ -242,24 +242,19 @@
   }
 
   function loadAreas() {
-    return read('block?active=is.true&order=sort_order.asc,name.asc' +
-                '&select=id,name,slug,anchor:anchor_property_id(address,walk_minutes,lat,lng)')
-      .then(function (rows) {
-        showAreas((rows || []).filter(function (b) { return b.slug; }));
-      })
-      .catch(function () {
-        say('We could not load the parking areas just now. Try this page again, or use the ' +
-            'address in your confirmation email.');
-      });
+    return read('property?active=is.true&lat=not.is.null&lng=not.is.null&slug=not.is.null' +
+                '&order=slug.asc&select=slug,lat,lng')
+      .then(function (rows) { showSites(rows || []); })
+      .catch(function () { fallback(); });
   }
 
   function load() {
-    if (!CFG.supabaseUrl) { say('Directions are not available just now.'); return; }
+    if (!CFG.supabaseUrl) { fallback(); return; }
     var asked = new URLSearchParams(window.location.search).get('block');
     if (!asked) { loadAreas(); return; }
 
     if (!UUID.test(asked)) {
-      say('That directions link is not one we recognise. Pick your parking area below.');
+      say('That directions link is not one we recognise. Tap a dot on the map for your parking.');
       loadAreas();
       return;
     }
@@ -272,7 +267,7 @@
       })
       .catch(function () {
         say('We could not find the parking for that booking just now. Your parking address is ' +
-            'in your confirmation email, or pick your area below.');
+            'in your confirmation email, or tap a dot on the map.');
         loadAreas();
       });
   }

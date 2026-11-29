@@ -1419,7 +1419,7 @@ if grep -q '<script src="assets/getting-here.js">' getting-here.html &&
    grep -q "window.location.replace('/go/'" assets/getting-here.js &&
    ! grep -qi 'paice' assets/getting-here.js &&
    ! grep -q 'maps?q=86' getting-here.html; then
-  pass "getting-here lists the areas, forwards ?block= to /go/, and names no address itself"
+  pass "getting-here draws a dot per site, forwards ?block= to /go/, and names no address itself"
 else
   fail "getting-here.html still states an address of its own, or no longer handles ?block="
 fi
