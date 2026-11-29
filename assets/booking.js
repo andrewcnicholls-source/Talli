@@ -1413,13 +1413,16 @@
     text(
       el('bk-summary-event'),
       state.event.name + ' · ' + asDate(state.event.starts_at) +
-      (tier.anchor_address ? ' · ' + shortAddress(tier.anchor_address) + ' or within 100m' : '')
+      (tier.anchor_address
+        ? ' · ' + shortAddress(tier.anchor_address) +
+          (sitesInBlock(tier.block_id) > 1 ? ' or within 100m' : '')
+        : '')
     );
 
     var arrival = el('bk-summary-arrival');
-    if (tier.arrival_from && tier.arrival_until) {
-      text(arrival, 'Arrive between ' + asTime(tier.arrival_from) +
-        ' and ' + asTime(tier.arrival_until));
+    if (tier.arrival_from) {
+      // The start of the window only, as the confirmation says it.
+      text(arrival, 'Arrive from ' + asTime(tier.arrival_from) + '. Earlier is easier.');
       arrival.hidden = false;
     } else {
       arrival.hidden = true;

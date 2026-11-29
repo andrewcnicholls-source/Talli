@@ -86,6 +86,9 @@ test('a customer books a block from the series page, and is sent to that block',
   await expect(page.locator('#bk-blocks .bk-area').first()).toContainText('Gribblehurst (test)');
   await tap(grib.locator('.bk-area-type', { hasText: 'Standard' }));
   await expect(page.locator('#bk-summary-price')).toHaveText('$40');
+  // An area with several driveways keeps the promise in the summary.
+  await expect(page.locator('#bk-summary-event')).toContainText('or within 100m');
+  await expect(page.locator('#bk-summary-arrival')).not.toContainText('between');
   await page.fill('#bk-name', 'Browser Buyer');
   await page.fill('#bk-email', 'browser.buyer@example.com');
   await page.fill('#bk-phone', '021 555 0142');
@@ -299,6 +302,12 @@ test('an area with one driveway on the map has no "within 100m" note', async ({ 
   await expectOnlyPaiceOpen(page);
   await expect(page.locator('#bk-blocks .bk-area-note')).toHaveCount(0);
   await expect(page.locator('#bk-blocks')).not.toContainText(/within 100m|warden/i);
+  // Nor does the summary above the Pay button, once a type is chosen.
+  await page.locator('#bk-blocks .bk-area', { hasText: 'Paice' })
+    .locator('.bk-area-type', { hasText: 'Standard' }).click();
+  await expect(page.locator('#bk-summary-price')).toHaveText(/\$\d+/);
+  await expect(page.locator('#bk-summary-event')).not.toContainText('within 100m');
+  await expect(page.locator('#bk-summary-event')).toContainText('Fixture night');
 });
 
 // Under a type chip with no map to pick from, every area of that type is
