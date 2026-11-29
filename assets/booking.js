@@ -693,13 +693,18 @@
     var box = el('bk-map');
     state.pins = [];
     mapShown(false);
-    if (!box || (!window.L && !CFG.googleMapsKey)) return;
+    if (!box) return;
+    // The pins are also how many driveways each area has, which decides
+    // whether the area note is said, so they are read even with no map
+    // library to draw them on.
+    var canDraw = !!(window.L || CFG.googleMapsKey);
     read('/v_event_site_map?event_id=eq.' + encodeURIComponent(eventId) +
          '&select=block_id,block_name,lat,lng,is_anchor')
       .then(function (pins) {
         if (!state.event || state.event.id !== eventId) return;
         state.pins = (pins || []).filter(function (p) { return p.lat != null && p.lng != null; });
-        drawMap(box, state.pins);
+        if (canDraw) drawMap(box, state.pins);
+        else if (state.rows.length) renderBlocks();
       })
       .catch(function () { box.hidden = true; mapShown(false); });
   }
@@ -1001,19 +1006,22 @@
       box.appendChild(make('p', 'bk-card-meta bk-blocks-lead', 'Pick where you\u2019d like to park.'));
     }
 
+    // What booking an area means is said under that area, and only for an
+    // area with more than one driveway on sale: nobody is stationed at a
+    // single-driveway site, and its confirmation names the exact driveway.
+    // Each card is judged by its own block, never by its neighbours.
     rows.forEach(function (r) {
-      if (state.type === ALL) { box.appendChild(areaCard(r)); return; }
+      var several = sitesInBlock(r.block_id) > 1;
+      if (state.type === ALL) {
+        box.appendChild(areaCard(r));
+        // Under "All" the note belongs to the area that is open.
+        if (several && r.block_id === state.open) box.appendChild(areaNote());
+        return;
+      }
       box.appendChild(blockCard(r));
       if (r.spots_left <= 0) box.appendChild(soldOutNote(r));
+      if (several) box.appendChild(areaNote());
     });
-    // What booking an area means, said once an area is on show, under it,
-    // and only for an area with more than one driveway on sale: nobody is
-    // stationed at a single-driveway site, and its confirmation names the
-    // exact driveway.
-    var shown = state.type !== ALL ? rows : rows.filter(function (r) { return r.block_id === state.open; });
-    if (shown.some(function (r) { return sitesInBlock(r.block_id) > 1; })) {
-      box.appendChild(areaNote());
-    }
     if (state.pins.length) drawMap(el('bk-map'), state.pins);
   }
 

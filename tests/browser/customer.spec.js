@@ -286,6 +286,22 @@ test('an area with one driveway on the map has no "within 100m" note', async ({ 
   await expect(page.locator('#bk-blocks')).not.toContainText(/within 100m|warden/i);
 });
 
+// Under a type chip with no map to pick from, every area of that type is
+// listed. The note belongs to the card of the area that has several
+// driveways, and not to the one beside it that has one.
+test('under a type chip, only the multi-driveway card carries the note', async ({ page }) => {
+  await berm(false); // 86 Paice: one driveway on the map. Gribblehurst: two.
+  await page.route('**/assets/vendor/leaflet/leaflet.js', (route) => route.abort());
+  await page.goto(`/events/${await seriesOf(FIX.night)}?night=${FIX.night}`);
+  await page.locator('label.bk-chip', { hasText: 'Standard' }).click();
+  const blocks = page.locator('#bk-blocks');
+  await expect(blocks.locator('label.bk-card-block')).toHaveCount(2);
+  const note = ':scope + .bk-area-note';
+  await expect(blocks.locator('label.bk-card-block', { hasText: 'Gribblehurst (test)' }).locator(note)).toHaveCount(1);
+  await expect(blocks.locator('label.bk-card-block', { hasText: 'Paice' }).locator(note)).toHaveCount(0);
+  await expect(blocks.locator('.bk-area-note')).toHaveCount(1);
+});
+
 test('a night sold out online says walk-ups are still possible, never how many', async ({ page }) => {
   await page.goto(`/events/${await seriesOf(FIX.soldOutNight)}?night=${FIX.soldOutNight}`);
   const blocks = page.locator('#bk-blocks');
