@@ -2982,6 +2982,54 @@ body.ad-guide-open { overflow: hidden; }
 .go-night-meta { font-size: 0.9rem; font-weight: 300; color: #3A3A36; }
 .go-night-go { font-size: 0.9rem; color: var(--blue); font-weight: 500; }
 
+/* On the night (December release): "I've parked", a plate and Check in,
+   then directions, help and contact. The answer replaces the form in
+   place (assets/go.js). Big targets: this is done standing at a kerb. */
+.go-live { margin: 4px 0 18px; }
+.go-checkin {
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--white);
+  padding: 16px 16px 18px;
+}
+.go-checkin-title { font-size: 1.25rem; margin: 0 0 10px; }
+.go-label {
+  display: block; font-size: 0.78rem; font-weight: 500; letter-spacing: 0.08em;
+  text-transform: uppercase; color: var(--grey); margin-bottom: 6px;
+}
+.go-checkin-row { display: flex; flex-wrap: wrap; gap: 10px; }
+.go-checkin-row input {
+  flex: 1 1 160px; min-width: 0;
+  font-family: var(--body); font-size: 1.3rem; font-weight: 500; letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink); background: var(--white);
+  border: 1px solid var(--ink); border-radius: 3px; padding: 12px 14px;
+}
+.go-checkin-row input::placeholder { color: #B5B2AA; }
+.go-checkin-row input:focus { outline: none; border-color: var(--blue); box-shadow: 0 0 0 3px rgba(43, 76, 126, 0.12); }
+.go-checkin-row .btn { flex: 1 1 120px; }
+.go-checkin .bk-error { margin: 10px 0 0; }
+.go-answer {
+  border: 1px solid var(--line); border-left: 3px solid var(--blue);
+  background: var(--white); padding: 16px; margin-top: 12px;
+}
+.go-answer p { margin: 0 0 10px; line-height: 1.5; }
+.go-answer .btn-row { margin: 12px 0 0; }
+.go-done { font-size: 1.3rem; font-weight: 500; color: var(--blue); }
+.go-gave-up, .go-question { font-size: 1.1rem; font-weight: 500; }
+.go-none a, .go-small a { color: var(--blue); text-decoration: underline; font-weight: 500; }
+.go-small { font-size: 0.9rem; color: #3A3A36; }
+.go-next-title { font-size: 1.05rem; margin: 6px 0 8px; }
+.go-courtesy { font-weight: 500; }
+.go-picks { display: grid; gap: 8px; }
+.go-picks .btn { width: 100%; justify-content: flex-start; text-align: left; }
+.go-actions { margin: 14px 0 8px; }
+.go-actions .btn { flex: 1 1 140px; font-size: 1.02rem; }
+.go-arrive { margin: 6px 0 4px; font-weight: 500; }
+.go-apple { margin: 0; font-size: 0.9rem; }
+.go-apple a { text-decoration: underline; }
+.go-rate { margin: 8px 0 22px; }
+
 /* The sheet's check-in toggle: in or not, and the button that changes it
    either way. */
 .ad-edit-status {

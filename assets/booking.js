@@ -525,7 +525,7 @@
         renderTypes(types);
         // 86 Pace is selected to begin with, so the map is never a blank
         // prompt; tapping another area on the map moves the selection.
-        if (state.open == null) state.open = defaultBlockId(rowsOfType());
+        if (state.open == null) state.open = wantedBlockId(rowsOfType()) || defaultBlockId(rowsOfType());
         renderBlocks();
       })
       .catch(function (err) {
@@ -588,6 +588,14 @@
   function defaultBlockId(rows) {
     var home = rows.filter(function (r) { return /^\s*86\s+pai?ce\b/i.test(r.anchor_address || ''); })[0];
     return home ? home.block_id : null;
+  }
+
+  // ?night=<id>&block=<id>, from a sign's "Book this space now" (/go/<slug>):
+  // that area starts open instead, on that night, if the night sells it.
+  function wantedBlockId(rows) {
+    var id = param('block');
+    if (!id || !UUID.test(id) || !state.event || state.event.id !== param('night')) return null;
+    return rows.some(function (r) { return r.block_id === id; }) ? id : null;
   }
 
   // Every type one area sells tonight, in the chips' order.

@@ -9,7 +9,7 @@
 'use strict';
 const crypto = require('node:crypto');
 const { test, expect, signedIn } = require('./fixtures');
-const { rest } = require('../lib/stack');
+const { FIX, rest } = require('../lib/stack');
 
 const tag = `TEST review browser ${crypto.randomBytes(3).toString('hex')}`;
 test.afterAll(() =>
@@ -51,4 +51,18 @@ test('a customer rates the night from the homepage, and Andrew reads it', async 
   await expect(review.locator('.ad-review-meta')).toContainText('86 Paice Ave');
   await expect(review.locator('.ad-review-meta')).toContainText('hard to get out');
   await expect(review.locator('.ad-review-who')).toHaveText('Sam');
+});
+
+// The morning after a night, the sign's page (/go/<slug>) links here with
+// the site it stands at, so the customer does not have to find it.
+test('a link from a sign opens the form with that site chosen', async ({ page }) => {
+  await page.goto(`/?site=${FIX.paice}#rate`);
+  await expect(page.locator('#rate-site')).toHaveValue(FIX.paice);
+  await expect(page.locator('#rate-thumbs')).toBeVisible();
+
+  // An id that is not one of ours leaves the choice to them.
+  await page.goto('/?site=00000000-0000-4000-8000-000000000000#rate');
+  await expect(page.locator('#rate-site option')).not.toHaveCount(1);
+  await expect(page.locator('#rate-site')).toHaveValue('');
+  await expect(page.locator('#rate-thumbs')).toBeHidden();
 });

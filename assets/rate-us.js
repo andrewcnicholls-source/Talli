@@ -7,6 +7,10 @@
    Opened with ?s=<checkout session> (from a booking), the review goes with
    that booking: the server takes the site and the night from it, so the
    site list is not asked and the page scrolls straight to the form.
+
+   Opened with ?site=<property id> (the sign's page, the morning after a
+   night there), that site is chosen in the list once it loads. An id
+   that is not in the list changes nothing.
  */
 (function () {
   'use strict';
@@ -21,6 +25,10 @@
   var session = null;
   try { session = new URLSearchParams(window.location.search).get('s'); } catch (e) { /* old browser */ }
   if (session && !/^cs_[A-Za-z0-9_]+$/.test(session)) session = null;
+
+  var preset = null;
+  try { preset = new URLSearchParams(window.location.search).get('site'); } catch (e) { /* old browser */ }
+  if (preset && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(preset)) preset = null;
 
   function post(body) {
     return fetch(FN, {
@@ -72,8 +80,9 @@
         if (!r.ok || !Array.isArray(r.data.sites)) return;
         var sel = el('rate-site');
         r.data.sites.forEach(function (s) {
-          sel.appendChild(new Option(s.label, s.id));
+          sel.appendChild(new Option(s.label, s.id, false, s.id === preset));
         });
+        if (preset && sel.value === preset) showThumbs();
       })
       .catch(function () { /* the list is optional; the form still works */ });
   }

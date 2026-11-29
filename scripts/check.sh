@@ -1588,6 +1588,24 @@ run_stack_suites() {
     if [ -n "$serving" ] && [ "$serving" != "$want" ]; then
       printf '      the running stack serves %s; restarting it from this checkout\n' "$serving"
       "$SB" stop --workdir . >/dev/null 2>&1 || true
+    else
+      # The edge runtime is told which functions exist when the stack
+      # starts, and answers 404 for any added since. A new function would
+      # fail its suite on this machine and pass in CI, so restart for it.
+      known=$(docker inspect supabase_edge_runtime_talli \
+        --format '{{range .Config.Env}}{{println .}}{{end}}' 2>/dev/null \
+        | sed -n 's/^SUPABASE_INTERNAL_FUNCTIONS_CONFIG=//p')
+      if [ -n "$known" ]; then
+        for fn in supabase/functions/*/; do
+          fn=$(basename "$fn")
+          case "$fn" in _*) continue ;; esac
+          if ! printf '%s' "$known" | grep -q "\"$fn\":"; then
+            printf '      the running stack predates the %s function; restarting it\n' "$fn"
+            "$SB" stop --workdir . >/dev/null 2>&1 || true
+            break
+          fi
+        done
+      fi
     fi
   fi
 
