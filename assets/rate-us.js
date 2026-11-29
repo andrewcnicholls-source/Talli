@@ -29,6 +29,8 @@
   var preset = null;
   try { preset = new URLSearchParams(window.location.search).get('site'); } catch (e) { /* old browser */ }
   if (preset && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(preset)) preset = null;
+  // Ids come back from the database in lower case; a link may not.
+  if (preset) preset = preset.toLowerCase();
 
   function post(body) {
     return fetch(FN, {

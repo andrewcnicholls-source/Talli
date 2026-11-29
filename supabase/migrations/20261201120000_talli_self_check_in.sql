@@ -35,6 +35,9 @@
 --    self_check_in()        the sign's one question. Service role only;
 --                           the edge function is the only caller.
 --
+--  Tonight is the live event, until 04:00 Auckland time on the day after
+--  it started: a night left live overnight is not live the next morning.
+--
 --  What counts as a booking here: tonight's (the one live event, never
 --  another night), on that plate, paid or held with a hold that has not
 --  lapsed — the same bookings the gate will check in and the same ones
@@ -228,6 +231,15 @@ begin
   -- bookings are looked at, ever.
   select * into v_event from event where is_live limit 1;
   if not found then
+    return jsonb_build_object('result', 'not_live');
+  end if;
+
+  -- A night left live is over at 04:00 Auckland time on the day after the
+  -- one it started on. is_live only clears when someone clears it, and the
+  -- morning after the sign asks for a rating, not a plate. The same cut as
+  -- loadPlace in functions/_lib/site.js and assets/go.js.
+  if now() >= ((date_trunc('day', v_event.starts_at at time zone 'Pacific/Auckland')
+                + interval '1 day 4 hours') at time zone 'Pacific/Auckland') then
     return jsonb_build_object('result', 'not_live');
   end if;
 

@@ -60,6 +60,10 @@ test('a link from a sign opens the form with that site chosen', async ({ page })
   await expect(page.locator('#rate-site')).toHaveValue(FIX.paice);
   await expect(page.locator('#rate-thumbs')).toBeVisible();
 
+  // The same id in capitals is the same site.
+  await page.goto(`/?site=${FIX.gribAnchor.toUpperCase()}#rate`);
+  await expect(page.locator('#rate-site')).toHaveValue(FIX.gribAnchor);
+
   // An id that is not one of ours leaves the choice to them.
   await page.goto('/?site=00000000-0000-4000-8000-000000000000#rate');
   await expect(page.locator('#rate-site option')).not.toHaveCount(1);

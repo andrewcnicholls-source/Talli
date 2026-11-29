@@ -692,8 +692,9 @@ export function helpBody(street, plate) {
 }
 
 // Midnight in Auckland at the start of the day `days` after the one `now`
-// falls on, as an instant. Worked out from the zone rather than a fixed
-// +13, so it is right either side of daylight saving.
+// falls on (or `hours` past that midnight), as an instant. Worked out from
+// the zone rather than a fixed +13, so it is right either side of daylight
+// saving.
 function aucklandOffset(ms) {
   const p = {};
   for (const x of new Intl.DateTimeFormat('en-NZ', {
@@ -702,12 +703,12 @@ function aucklandOffset(ms) {
   }).formatToParts(new Date(ms))) p[x.type] = Number(x.value);
   return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - Math.floor(ms / 1000) * 1000;
 }
-export function aucklandMidnight(now, days) {
+export function aucklandMidnight(now, days, hours = 0) {
   const p = {};
   for (const x of new Intl.DateTimeFormat('en-NZ', {
     timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit',
   }).formatToParts(now)) p[x.type] = Number(x.value);
-  const wall = Date.UTC(p.year, p.month - 1, p.day + days);
+  const wall = Date.UTC(p.year, p.month - 1, p.day + days, hours);
   return new Date(wall - aucklandOffset(wall - aucklandOffset(wall)));
 }
 
@@ -715,7 +716,8 @@ export function aucklandMidnight(now, days) {
 //
 // With it, two things about the night (December release):
 //
-//   live       the live night (event.is_live) when the sign's own site
+//   live       the live night (event.is_live), until 04:00 Auckland time
+//              on the day after it starts, when the sign's own site
 //              sells on it — { event_id, starts_at, arrival_from_min,
 //              online_sales_close_at, series_slug } — else null. The
 //              sign's site is the site, or a block's anchor: the one
@@ -799,7 +801,11 @@ export async function loadPlace(project, slug, now) {
       const [live] = await read(project, '/event?is_live=is.true' +
         '&status=in.(announced,on_sale,closed)&limit=1' +
         '&select=id,starts_at,online_sales_close_at,event_series(slug)');
-      if (live && offers.some((o) => o.event_id === live.id && o.property_id === here.id)) {
+      // A night left live overnight is over at 04:00 the next day, Auckland
+      // time (self_check_in has the same cut): the morning after asks for a
+      // rating, not a plate.
+      const over = live && now >= aucklandMidnight(new Date(live.starts_at), 1, 4);
+      if (live && !over && offers.some((o) => o.event_id === live.id && o.property_id === here.id)) {
         const tiers = await read(project, '/event_offer?event_id=eq.' + encodeURIComponent(live.id) +
           '&property_id=eq.' + encodeURIComponent(here.id) + '&status=in.(confirmed,pending)' +
           '&select=offer_tier(arrival_from)');

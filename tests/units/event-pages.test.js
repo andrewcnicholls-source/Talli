@@ -353,6 +353,22 @@ test('loadPlace knows the live night here, and when its arrivals start', async (
   assert.equal(none.live, null);
 });
 
+test('a night left live overnight is over at 4am: the morning after takes over', async () => {
+  const site = await load();
+  // is_live still set on Thursday's night (the fake answers it for every
+  // query), so only loadPlace's own rule can end it.
+  const at = (iso) => withDb(fakeDb(), () => site.loadPlace(PROJECT, '86paice', new Date(iso)));
+  const late = await at('2026-12-17T14:59:00Z'); // 3:59am Friday
+  assert.ok(late.live, 'still the night at 3:59am');
+  assert.equal(late.yesterday, false);
+  const morning = await at('2026-12-17T15:00:00Z'); // 4:00am Friday
+  assert.equal(morning.live, null, 'no check-in from 4am');
+  assert.equal(morning.yesterday, true, 'the rating instead');
+  const html = site.renderPlace(PROJECT, morning, { now: new Date('2026-12-17T15:00:00Z') });
+  assert.doesNotMatch(html, /go-checkin/);
+  assert.match(html, /go-rate-link/);
+});
+
 test('the morning after is the next calendar day in Auckland, all of it and no more', async () => {
   const site = await load();
   const at = (iso) => withDb(fakeDb({ live: false }), () => site.loadPlace(PROJECT, '86paice', new Date(iso)));

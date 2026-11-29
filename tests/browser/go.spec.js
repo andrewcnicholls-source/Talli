@@ -150,3 +150,20 @@ test('a page left open across the end or the start of the night puts itself righ
     await rpc('set_live_event', { p_event_id: FIX.night });
   }
 });
+
+test('a night left live overnight stops checking in at 4am the next day', async ({ page }) => {
+  const [was] = await rest(`event?id=eq.${FIX.night}&select=starts_at,gates_open_at,expected_end_at,online_sales_close_at`);
+  await page.goto('/go/86paice');
+  await expect(page.locator('#go-checkin')).toBeVisible();
+  const ago = (h) => new Date(Date.now() - h * 3600e3).toISOString();
+  try {
+    // Still is_live, but it started thirty hours ago: past 4am the next day.
+    await rest(`event?id=eq.${FIX.night}`, { method: 'PATCH', body: {
+      starts_at: ago(30), gates_open_at: ago(31.5), expected_end_at: ago(27), online_sales_close_at: ago(31) } });
+    await backInView(page);
+    await expect(page.locator('#go-checkin')).toHaveCount(0);
+    await expect(page.locator('#go-google')).toHaveText('Open in Google Maps');
+  } finally {
+    await rest(`event?id=eq.${FIX.night}`, { method: 'PATCH', body: was });
+  }
+});

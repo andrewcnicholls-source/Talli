@@ -22,7 +22,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set search_path = public, extensions;
 
-select plan(14);
+select plan(15);
 
 create temp table fx (k text primary key, id uuid);
 insert into fx values
@@ -345,6 +345,27 @@ select ok(
            unnest(array['select', 'insert', 'update', 'delete']) p(priv)
      where has_table_privilege(r.role, t.tbl, p.priv)),
   'anon and authenticated cannot execute');
+
+-- --------------------------------------------------------- a night left live
+-- Tonight left live overnight. Its night runs to 04:00 on the next day in
+-- Auckland; after that the sign is not live, whatever is_live still says.
+-- HERE 1 is booked at 86 (checked in here, above); asking again repeats the answer.
+create temp table t_stale (k text, answer jsonb);
+-- An hour after the start: still the night, whatever the clock says now.
+update event set starts_at = now() - interval '1 hour', gates_open_at = now() - interval '150 minutes',
+                 expected_end_at = now() + interval '2 hours', online_sales_close_at = now() - interval '2 hours'
+ where id = pg_temp.fx('night');
+insert into t_stale values ('the night', pg_temp.ask('86', 'here-1'));
+-- Thirty hours after the start: past 04:00 the next day, even across a
+-- daylight-saving change.
+update event set starts_at = now() - interval '30 hours', gates_open_at = now() - interval '31 hours 30 minutes',
+                 expected_end_at = now() - interval '27 hours', online_sales_close_at = now() - interval '31 hours'
+ where id = pg_temp.fx('night');
+insert into t_stale values ('next morning', pg_temp.ask('86', 'here-1'));
+select is(
+  (select array_agg(answer ->> 'result' order by k) from t_stale),
+  array['not_live', 'checked_in'],
+  'a night left live is over at 04:00 the next day');
 
 select * from finish();
 rollback;

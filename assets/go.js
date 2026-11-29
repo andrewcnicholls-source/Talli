@@ -69,13 +69,33 @@
     });
   }
 
+  // 04:00 in Auckland on the day after `iso`, as milliseconds: when a night
+  // left live overnight stops being the night. The same cut as loadPlace
+  // (functions/_lib/site.js) and self_check_in.
+  function offsetAt(ms) {
+    var p = {};
+    new Intl.DateTimeFormat('en-NZ', {
+      timeZone: 'Pacific/Auckland', hourCycle: 'h23', year: 'numeric', month: '2-digit',
+      day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit',
+    }).formatToParts(new Date(ms)).forEach(function (x) { p[x.type] = Number(x.value); });
+    return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - Math.floor(ms / 1000) * 1000;
+  }
+  function nightOver(iso) {
+    var p = {};
+    new Intl.DateTimeFormat('en-NZ', {
+      timeZone: 'Pacific/Auckland', year: 'numeric', month: '2-digit', day: '2-digit',
+    }).formatToParts(new Date(iso)).forEach(function (x) { p[x.type] = Number(x.value); });
+    var wall = Date.UTC(p.year, p.month - 1, p.day + 1, 4);
+    return wall - offsetAt(wall - offsetAt(wall));
+  }
+
   // The live night's id if the sign's site sells on it, else ''. The same
   // question loadPlace asks on the server.
   function liveHere(site) {
-    return read('/event?is_live=is.true&status=in.(announced,on_sale,closed)&select=id&limit=1')
+    return read('/event?is_live=is.true&status=in.(announced,on_sale,closed)&select=id,starts_at&limit=1')
       .then(function (rows) {
         var ev = rows && rows[0];
-        if (!ev || !site) return '';
+        if (!ev || !site || Date.now() >= nightOver(ev.starts_at)) return '';
         return read('/event_offer?event_id=eq.' + encodeURIComponent(ev.id) +
                     '&property_id=eq.' + encodeURIComponent(site) +
                     '&status=in.(confirmed,pending)&select=event_id&limit=1')
