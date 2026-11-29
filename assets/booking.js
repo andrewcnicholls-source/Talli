@@ -99,7 +99,15 @@
       : each;
   }
 
+  // A block that sells no extras has no extras step, and whatever was
+  // picked for another block is not part of this order: the database
+  // refuses extras at such a site (EXTRAS_NOT_HERE).
+  function extrasHere() {
+    return !!(state.tier && state.tier.sells_extras);
+  }
+
   function pickedList() {
+    if (!extrasHere()) return [];
     return state.extras
       .map(function (item) {
         return { item: item, qty: state.picked[item.code] || 0 };
@@ -1356,8 +1364,11 @@
     // Nothing here has to be answered, so making it a gate would only be a
     // toll booth in front of the form.
     show(el('bk-details'));
-    if (state.extras.length) reveal(el('bk-extras-step'));
-    else reveal(el('bk-details'));
+    if (state.extras.length && extrasHere()) reveal(el('bk-extras-step'));
+    else {
+      el('bk-extras-step').hidden = true;
+      reveal(el('bk-details'));
+    }
   }
 
   /* ------------------------------------------------------- step 3: details */

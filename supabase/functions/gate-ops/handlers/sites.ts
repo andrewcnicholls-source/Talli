@@ -100,7 +100,7 @@ export const sites: Record<string, Handler> = {
     const [propRes, defRes, blockRes, refRes, offRes, hostRes, nightRes, picRes, ringRes, refRingRes] = await Promise.all([
       db.from('property')
         .select('id, name, address, lat, lng, active, block_id, host_id, walk_minutes, ' +
-                'site_guide_url, fill_notes, slug, ' +
+                'site_guide_url, fill_notes, sells_extras, slug, ' +
                 'host:host_id(name), block:block_id(name, sort_order, anchor_property_id)')
         .order('name', { ascending: true }),
       db.from('property_tier_default').select('property_id, code, capacity, online'),
@@ -227,6 +227,7 @@ export const sites: Record<string, Handler> = {
       walk_minutes: p.walk_minutes ?? null,
       site_guide_url: p.site_guide_url ?? null,
       fill_notes: p.fill_notes ?? null,
+      sells_extras: p.sells_extras === true,
       slug: p.slug,
       pictures: pictures.get(String(p.id)) ?? [],
       is_reference: String(p.id) === ref,
@@ -509,5 +510,6 @@ function siteDetails(body: Record<string, unknown>): Row | string {
     }
   }
   if (body.active !== undefined) out.active = body.active === true
+  if (body.sells_extras !== undefined) out.sells_extras = body.sells_extras === true
   return out
 }

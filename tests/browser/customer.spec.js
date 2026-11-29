@@ -205,7 +205,8 @@ test('"All" is on, each area shows from its cheapest price, and a pin opens its 
 
 test('an extra shows its price top right and its stepper bottom right', async ({ page }) => {
   await page.goto(`/events/${await seriesOf(FIX.night)}?night=${FIX.night}`);
-  await pin(page, '$40+').click();
+  // 86 Paice Ave is the open area, and the one that sells extras.
+  await expect(page.locator('#bk-blocks .bk-area .bk-card-area')).toContainText('Paice');
   await page.locator('#bk-blocks .bk-area-type', { hasText: 'Standard' }).click();
   const card = page.locator('#bk-extras .bk-extra').first();
   await expect(card).toBeVisible();
@@ -224,6 +225,25 @@ test('an extra shows its price top right and its stepper bottom right', async ({
   expect(m.price.bottom).toBeLessThanOrEqual(m.step.top + 1);
   expect(m.price.top - m.box.top).toBeLessThan(m.box.height / 2);
   expect(m.step.bottom).toBeGreaterThan(m.box.top + m.box.height / 2);
+});
+
+// Extras are handed over by someone on site, which only 86 Paice Ave has
+// (property.sells_extras). Elsewhere the step is not offered at all.
+test('booking the second area skips the extras step; 86 Paice Ave still shows it', async ({ page }) => {
+  await page.goto(`/events/${await seriesOf(FIX.night)}?night=${FIX.night}`);
+  await expect(page.locator('#bk-tiers-step')).toBeVisible();
+
+  const grib = () => page.locator('#bk-blocks .bk-area', { hasText: 'Gribblehurst (test)' });
+  await pin(page, '$40+').dispatchEvent('click');
+  await grib().locator('.bk-area-type', { hasText: 'Standard' }).click();
+  await expect(page.locator('#bk-details')).toBeVisible();
+  await expect(page.locator('#bk-extras-step')).toBeHidden();
+
+  // Back to Paice: the step comes back.
+  await pin(page, '$30+').dispatchEvent('click');
+  await page.locator('#bk-blocks .bk-area', { hasText: 'Paice' })
+    .locator('.bk-area-type', { hasText: 'Standard' }).click();
+  await expect(page.locator('#bk-extras-step')).toBeVisible();
 });
 
 test('a night sold out online says walk-ups are still possible, never how many', async ({ page }) => {

@@ -299,6 +299,17 @@ function detailsSection(box, site) {
   activeRow.appendChild(document.createTextNode(' Active — can be added to nights and sold'));
   box.appendChild(activeRow);
 
+  // Extras are handed over by someone on site, so only a site that has
+  // someone says so. The database refuses extras at any other site.
+  var extrasRow = make('label', 'ad-site-apply');
+  var extras = document.createElement('input');
+  extras.type = 'checkbox';
+  extras.id = 'ad-site-sells-extras';
+  extras.checked = !!site.sells_extras;
+  extrasRow.appendChild(extras);
+  extrasRow.appendChild(document.createTextNode(' Sells extras — ponchos, ear plugs, handed over here'));
+  box.appendChild(extrasRow);
+
   var say = errorBox(box);
   box.appendChild(primary('Save details', function () {
     var at = parsePosition(pos.value);
@@ -318,6 +329,7 @@ function detailsSection(box, site) {
       site_guide_url: guide.value.trim(),
       fill_notes: notes.value.trim(),
       active: active.checked,
+      sells_extras: extras.checked,
     };
     if (h.id) body.host_id = h.id; else body.new_host_name = h.name;
     if (a.id) body.block_id = a.id; else body.new_block_name = a.name;
