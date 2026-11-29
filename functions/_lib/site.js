@@ -81,6 +81,7 @@ export const STATIC_PAGES = [
   '/terms',
   '/privacy',
   '/host-your-driveway',
+  '/host-terms',
 ];
 
 // --- reading the database --------------------------------------------------

@@ -69,12 +69,16 @@ export const settlement: Record<string, Handler> = {
     return json({ ok: true, settings: data })
   },
 
-  // A host's real email, phone and payout notes.
+  // A host's real email, phone and payout notes, and (Andrew) their acceptance
+  // of the host agreement.
   async save_host_details({ body }: Ctx) {
     const details: Record<string, unknown> = {}
     for (const k of ['email', 'phone', 'payout_notes']) {
       if (body[k] !== undefined && body[k] !== null) details[k] = String(body[k])
     }
+    // Only a literal true records the host's acceptance of host-terms.html;
+    // the database stamps the version, the time and who (the actor header).
+    if (body.agreement_accepted === true) details.agreement_accepted = true
     const { data, error } = await db.rpc('save_host_details', {
       p_host_id: id(body.host_id), p_details: details,
     })

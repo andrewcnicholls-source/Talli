@@ -109,7 +109,7 @@ export const sites: Record<string, Handler> = {
         .order('sort_order', { ascending: true }),
       db.rpc('reference_property'),
       db.from('ring_tier_offset').select('ring, code, offset_cents'),
-      db.from('host').select('id, name').order('name', { ascending: true }),
+      db.from('host').select('id, name, agreement_version, agreement_accepted_at').order('name', { ascending: true }),
       db.from('event').select('id, name, starts_at, expected_end_at, status, is_live')
         .not('status', 'in', '(closed,cancelled)')
         .gt('starts_at', since)

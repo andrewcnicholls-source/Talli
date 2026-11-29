@@ -20,7 +20,7 @@
    page only says what it was told.
  */
 
-import { CFG, asDate, button, call, el, make, show, state, text, toast } from './core.js';
+import { CFG, TZ, asDate, button, call, el, make, show, state, text, toast } from './core.js';
 import { loadList } from './night.js';
 import { parseScope } from './scope.js';
 
@@ -214,8 +214,13 @@ function pickOrNew(box, labelText, items, current, newLabel, newPlaceholder) {
   var name = textInput('', newPlaceholder);
   var wrap = field(box, newLabel.replace(/^\+\s*/, '').replace(/…$/, '') + ' — name', name);
   wrap.hidden = sel.value !== '__new';
-  sel.addEventListener('change', function () { wrap.hidden = sel.value !== '__new'; });
+  var listeners = [];
+  sel.addEventListener('change', function () {
+    wrap.hidden = sel.value !== '__new';
+    listeners.forEach(function (fn) { fn(); });
+  });
   return {
+    onChange: function (fn) { listeners.push(fn); },
     value: function () {
       return sel.value === '__new' ? { id: null, name: name.value.trim() } : { id: sel.value, name: null };
     },
@@ -232,6 +237,55 @@ export function parsePosition(v) {
   var lng = Number(m[3]);
   if (Math.abs(lat) > 90 || Math.abs(lng) > 180) return null;
   return [lat, lng];
+}
+
+// "1 Dec 2026", in Auckland's day, whatever the browser's own zone.
+function agreementDate(iso) {
+  var d = new Date(iso);
+  if (isNaN(d)) return '';
+  return d.toLocaleString('en-NZ', { timeZone: TZ, day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+// Whether the chosen host has accepted host-terms.html, and the one tap
+// that records it. Hosts do not sign in yet: Andrew accepts for them when
+// he signs them up. The database stamps the version, the time and who.
+function agreementLine(box, host) {
+  var wrap = make('div', 'ad-site-agreement');
+  var line = make('p', 'ad-site-help');
+  line.id = 'ad-site-agreement';
+  var say = errorBox(wrap);
+  var record = button('ad-link', 'Record that they accepted the host agreement', function () {
+    var h = hostById(host.value().id);
+    if (!h) return;
+    say(null);
+    call('save_host_details', { host_id: h.id, agreement_accepted: true })
+      .then(function (res) {
+        h.agreement_version = res.host.agreement_version;
+        h.agreement_accepted_at = res.host.agreement_accepted_at;
+        toast(h.name + ' agreement recorded', 'good');
+        paint();
+      })
+      .catch(function (e) { say((e && e.message) || 'Could not record that.'); });
+  });
+  wrap.insertBefore(line, wrap.firstChild);
+  wrap.appendChild(record);
+  function paint() {
+    var h = hostById(host.value().id);
+    wrap.hidden = !h;
+    if (!h) return;
+    var done = !!h.agreement_accepted_at;
+    text(line, done
+      ? 'Agreement accepted ' + agreementDate(h.agreement_accepted_at) + ' (version ' + h.agreement_version + ')'
+      : 'Agreement not yet accepted');
+    record.hidden = done;
+  }
+  host.onChange(paint);
+  paint();
+  box.appendChild(wrap);
+}
+
+function hostById(id) {
+  return data.hosts.filter(function (h) { return h.id === id; })[0] || null;
 }
 
 function positionText(lat, lng) {
@@ -277,6 +331,7 @@ function detailsSection(box, site) {
   attachPlaces(addressWrap, address, pos, null);
 
   var host = pickOrNew(box, 'Host', data.hosts, site.host_id, '+ New host…', 'Who gets paid for this driveway');
+  agreementLine(box, host);
   var area = pickOrNew(box, 'Area', data.blocks, site.block_id, '+ New area…', 'e.g. Gribblehurst');
 
   var walk = numberInput(site.walk_minutes, 0);

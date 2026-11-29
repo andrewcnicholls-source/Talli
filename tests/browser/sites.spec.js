@@ -220,3 +220,40 @@ test('add site comes back to life after a refused add', async ({ page }) => {
   await expect(add).toBeEnabled();
   expect(await rest(`property?name=eq.${encodeURIComponent(`TEST B3 500 ${tag}`)}&select=id`)).toHaveLength(0);
 });
+
+// The host agreement (Task 11): Hosts do not sign in yet, so Andrew records
+// that a host accepted host-terms.html. The line sits under the Host picker.
+const HOST_A = '11111111-1111-1111-1111-1111111111a1';
+
+test.describe('the host agreement', () => {
+  test.afterEach(async () => {
+    await rest(`host?id=eq.${HOST_A}`, { method: 'PATCH', body: {
+      agreement_version: null, agreement_accepted_at: null, agreement_accepted_by: null } });
+  });
+
+  test('a host who accepted shows the day and version', async ({ page }) => {
+    await rest(`host?id=eq.${HOST_A}`, { method: 'PATCH', body: {
+      agreement_version: '2026-12', agreement_accepted_at: '2026-12-01T09:00:00+13:00' } });
+    await signedIn(page, 'operator');
+    await openSites(page);
+    await page.selectOption('#ad-site-pick', FIX.gribAnchor);
+    await expect(page.locator('#ad-site-agreement'))
+      .toHaveText('Agreement accepted 1 Dec 2026 (version 2026-12)');
+    await expect(page.getByRole('button', { name: 'Record that they accepted the host agreement' }))
+      .toBeHidden();
+  });
+
+  test('one tap records it, as the signed-in operator', async ({ page }) => {
+    await signedIn(page, 'operator');
+    await openSites(page);
+    await page.selectOption('#ad-site-pick', FIX.gribAnchor);
+    await expect(page.locator('#ad-site-agreement')).toHaveText('Agreement not yet accepted');
+    await page.getByRole('button', { name: 'Record that they accepted the host agreement' }).click();
+    await expect(page.locator('#ad-site-agreement'))
+      .toContainText('Agreement accepted');
+    await expect(page.locator('#ad-site-agreement')).toContainText('(version 2026-12)');
+    const [h] = await rest(`host?id=eq.${HOST_A}&select=agreement_version,agreement_accepted_by`);
+    expect(h.agreement_version).toBe('2026-12');
+    expect(h.agreement_accepted_by).not.toBeNull();
+  });
+});
