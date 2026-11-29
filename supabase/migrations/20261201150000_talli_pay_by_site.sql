@@ -272,7 +272,7 @@ begin
        where not v_snapshot and s.block_id = p_block_id
     ), cars as (
       select l.property_id, sum(l.parking_net)::bigint as park,
-             count(*) filter (where l.status <> 'refunded')::bigint as n
+             count(*) filter (where l.status not in ('refunded', 'no_show'))::bigint as n
         from private.settlement_lines_by(p_event_id, p_host_rule) l
        where l.block_id = p_block_id
        group by l.property_id

@@ -18,7 +18,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set search_path = public, extensions;
 
-select plan(53);
+select plan(56);
 
 create temp table fx (k text primary key, id uuid);
 create temp table seen (k text primary key, v jsonb);
@@ -140,6 +140,20 @@ select is((select (s ->> 'parking_cents')::bigint
                   jsonb_array_elements(h -> 'sites') s
             where s ->> 'property_id' = pg_temp.fx('anchor')::text), 10000::bigint,
   'each site shows the parking it took');
+
+-- "N cars parked": a no-show or a refund paid, but no car parked.
+create function pg_temp.cars(p_site text) returns bigint
+language sql as $$
+  select (s ->> 'cars')::bigint
+    from jsonb_array_elements(pg_temp.fig() -> 'hosts') h, jsonb_array_elements(h -> 'sites') s
+   where s ->> 'property_id' = pg_temp.fx(p_site)::text
+$$;
+select is(pg_temp.cars('anchor'), 2::bigint, 'two cars parked at the anchor');
+update booking set status = 'no_show' where id = pg_temp.fx('a40');
+select is(pg_temp.cars('anchor'), 1::bigint, 'a no-show is not a car parked');
+update booking set status = 'refunded' where id = pg_temp.fx('a40');
+select is(pg_temp.cars('anchor'), 1::bigint, 'nor is a refunded booking');
+update booking set status = 'paid' where id = pg_temp.fx('a40');
 
 -- Extras are Talli's at 0%.
 update booking set addons_cents = 1000 where id = pg_temp.fx('n40');

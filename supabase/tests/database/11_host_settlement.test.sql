@@ -57,7 +57,7 @@ select pg_temp.fx('night'), 'TEST — Settlement night', 'Eden Park', s, s - int
 -- Settled before December and since reopened: a 'spaces' night.
 insert into night_settlement (event_id, block_id, is_settled, talli_parking_bps,
        warden_parking_bps, host_parking_bps, warden_extras_bps, figures, host_rule)
-values (pg_temp.fx('night'), pg_temp.fx('block'), false, 3000, 2000, 5000, 1000, '{}', 'spaces');
+values (pg_temp.fx('night'), pg_temp.fx('block'), false, 0, 0, 10000, 0, '{}', 'spaces');
 
 insert into event_offer (event_id, property_id, status)
 values (pg_temp.fx('night'), pg_temp.fx('anchor'), 'confirmed'),
