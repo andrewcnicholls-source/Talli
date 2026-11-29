@@ -19,7 +19,8 @@ export async function nightState(eventId: string, allowed: Set<string> | null = 
     // added. This join costs one small query and cannot go stale.
     db.from('booking')
       .select('id, surcharge_cents, vehicle_low_clearance, customer_email, hold_expires_at, ' +
-              'property_id, booked_property_id, checked_in_by, cash_collected_by, space_code')
+              'property_id, booked_property_id, checked_in_by, cash_collected_by, space_code, ' +
+              'self_checked_in_at, self_checked_in_property_id')
       .eq('event_id', eventId),
     // The driveways selling this night, with their block, so the screen can
     // offer "I'm at …" and say which site each car is at.
@@ -70,6 +71,10 @@ export async function nightState(eventId: string, allowed: Set<string> | null = 
       // The type of space the car is in, when not the type it was sold
       // as: a Standard car in a Priority space (plan B5).
       space_code: b.space_code ?? null,
+      // The driver's own word that they have arrived (sign page). Shown as
+      // a badge only: it never stands in for checked_in_at.
+      self_checked_in_at: b.self_checked_in_at ?? null,
+      self_checked_in_property_id: b.self_checked_in_property_id ?? null,
     })
     surcharges.set(String(b.id), b.surcharge_cents ?? 0)
     if (b.vehicle_low_clearance) lowCars.add(String(b.id))

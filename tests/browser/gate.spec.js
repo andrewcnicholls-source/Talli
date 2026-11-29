@@ -303,6 +303,28 @@ test('a car refunded in full is found, greyed, and cannot be ticked in', async (
   await expect(page.locator('#ad-list')).not.toContainText('Nothing matches');
 });
 
+test('a car that checked in at the sign shows a badge, and is still not ticked in', async ({ page }) => {
+  const rego = plate('GS');
+  made.push(rego);
+  const id = await rpc('hold_booking', {
+    p_event_id: FIX.night, p_property_id: FIX.gribAnchor, p_tier_code: 'standard',
+    p_email: 'gate.browser@example.com', p_rego: rego,
+  });
+  await rpc('confirm_booking', { p_booking_id: id, p_payment_intent_id: null });
+  await rest(`booking?id=eq.${id}`, { method: 'PATCH', body: {
+    self_checked_in_at: '2026-12-17T03:40:00Z', self_checked_in_property_id: FIX.gribAnchor,
+  } });
+
+  await signedIn(page, 'wardenGrib');
+  await openNight(page);
+  const row = page.locator('#ad-list .ad-row', { hasText: rego });
+  await expect(row.locator('.ad-chip.is-signed')).toContainText(/Checked in at sign \d{1,2}:\d{2}\s?[ap]m/i);
+  // Display only: the gate has not ticked it, so it is still to arrive.
+  await expect(row).not.toHaveClass(/is-arrived/);
+  // And a car nobody signed for has no badge.
+  await expect(page.locator('#ad-list .ad-row', { hasText: gribCar }).locator('.ad-chip.is-signed')).toHaveCount(0);
+});
+
 /* ------------------------------------------------ alerts (Task 9)
    The list is polled every REFRESH_MS; the page clock is faked so a test
    can let one refresh pass instead of sitting through it. */
@@ -371,6 +393,31 @@ test('a wrong-site alert is urgent, buzzes, stays until tapped, and opens the ca
     await expect(page.locator('#ad-edit-title')).toHaveText(gribCar);
     await expect.poll(async () =>
       (await rest(`gate_alert?id=eq.${a.id}&select=seen_at`))[0].seen_at).not.toBeNull();
+  } finally {
+    await rest(`gate_alert?id=eq.${a.id}`, { method: 'DELETE' });
+  }
+});
+
+test('an urgent alert whose acknowledgement fails shows again', async ({ page }) => {
+  await alertsPage(page, 'wardenGrib');
+  const [a] = await rest('gate_alert', { method: 'POST', prefer: 'return=representation', body: {
+    event_id: FIX.night, property_id: FIX.gribAnchor, plate: gribCar,
+    kind: 'gave_up', urgent: true } });
+  // The acknowledgement never reaches the server.
+  await page.route('**/functions/v1/gate-ops', async (route) => {
+    if (route.request().postDataJSON().action === 'ack_alert') {
+      return route.fulfill({ status: 500, json: { error: 'Network trouble' } });
+    }
+    return route.continue();
+  });
+  try {
+    await oneRefresh(page);
+    const alert = page.locator('#ad-alerts .ad-alert.urgent');
+    await expect(alert).toHaveCount(1);
+    await alert.click();
+    // Not acknowledged, so it is not put away: it is still there to act on.
+    await expect(page.locator('#ad-alerts .ad-alert.urgent')).toHaveCount(1);
+    expect((await rest(`gate_alert?id=eq.${a.id}&select=seen_at`))[0].seen_at).toBeNull();
   } finally {
     await rest(`gate_alert?id=eq.${a.id}`, { method: 'DELETE' });
   }

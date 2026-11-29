@@ -1233,6 +1233,7 @@ footer a { color: var(--blue); }
    has gone wrong. It still has to be picked out of a list at night, so it
    carries a fill rather than sitting in the plain-chip grey. */
 .ad-chip.is-low { color: var(--blue-deep); background: var(--blue-tint); border-color: #CBD8E8; }
+.ad-chip.is-signed { color: #1E6B3A; background: #EAF5EE; border-color: #C5E0CD; }
 
 /* The tier is the one thing on a row you look for before you have read the
    plate: a Valet car wants a set of keys taken off the driver, a Priority car

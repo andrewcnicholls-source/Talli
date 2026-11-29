@@ -137,6 +137,13 @@ function tapped(a) {
   state.alerts = (state.alerts || []).filter(function (x) { return x.id !== a.id; });
   renderAlerts();
   call('ack_alert', { alert_id: a.id }).catch(function (err) {
+    // Not put away after all: the server still has it unacknowledged, so
+    // the next refresh brings it back, and it must be allowed to show.
+    delete tappedIds[a.id];
+    if (!(state.alerts || []).some(function (x) { return x.id === a.id; })) {
+      state.alerts = (state.alerts || []).concat([a]);
+    }
+    renderAlerts();
     toast(err.message, 'bad');
   });
   if (a.urgent) findCar(a.plate);

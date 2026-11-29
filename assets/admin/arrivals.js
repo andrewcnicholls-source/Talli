@@ -176,6 +176,12 @@ function rowCard(r) {
   if (r.status === 'held' && !r.owes) {
     meta.appendChild(make('span', 'ad-chip is-warn', 'unpaid hold'));
   }
+  // The driver's own word that they are here, from the sign's page. A
+  // note for the warden only: the tick, and checked_in_at, stay the gate's.
+  if (r.self_checked_in_at) {
+    meta.appendChild(make('span', 'ad-chip is-signed',
+      'Checked in at sign ' + asTime(r.self_checked_in_at)));
+  }
   if (meta.childNodes.length) main.appendChild(meta);
 
   // Paid for a fortnight ago and easy to forget. Loud enough to catch the

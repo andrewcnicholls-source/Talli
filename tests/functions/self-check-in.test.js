@@ -11,7 +11,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { FIX, stack, callFn, rest, rpc, plate, forget } = require('../lib/stack');
+const { FIX, stack, callFn, gate, rest, rpc, plate, forget } = require('../lib/stack');
 
 const made = [];
 const keyOf = (p) => p.toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -60,6 +60,24 @@ test('a plate booked here checks in, however it is typed', async () => {
   assert.equal(row.property_id, FIX.paice, 'public check-in never moves the car');
   assert.equal(row.checked_in_at, null, 'nor checks it in at the gate');
   assert.ok(row.self_checked_in_at, 'the driver\'s own check-in is recorded');
+});
+
+// The gate screen's Arrivals list shows a "Checked in at sign" badge from
+// this field. It rides beside checked_in_at and never replaces it.
+test('the gate list carries when a driver checked in at the sign, and arrived stays false', async () => {
+  const { rego, id } = await booked(FIX.paice, 'SG');
+  const before = await gate('operator', { action: 'list' });
+  assert.equal(before.status, 200, before.text);
+  const quiet = before.body.rows.find((r) => r.booking_id === id);
+  assert.ok(quiet, 'the booking is in the list');
+  assert.equal(quiet.self_checked_in_at, null, 'nothing yet');
+
+  assert.equal((await send({ slug: paice, plate: rego })).body.result, 'checked_in');
+  const after = await gate('operator', { action: 'list' });
+  const row = after.body.rows.find((r) => r.booking_id === id);
+  assert.ok(row.self_checked_in_at, 'the time comes back');
+  assert.equal(row.self_checked_in_property_id, FIX.paice);
+  assert.equal(row.arrived, false, 'the gate has not checked the car in');
 });
 
 test('booked elsewhere: the sites to pick from, and the right pick checks in', async () => {
