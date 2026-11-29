@@ -501,10 +501,13 @@ else
   fail "warden access: the staff functions could make or change an operator"
 fi
 # The per-booking host earnings are wrong by design under § 3.11: the
-# settlement migration may name them in its comments, never in its code.
+# settlement migrations (B7, and paying hosts by site from December 2026)
+# may name them in their comments, never in their code.
 B7_SQL=supabase/migrations/20261121100000_talli_host_settlement.sql
-if [ -f "$B7_SQL" ] \
-   && ! grep -vE '^\s*--' "$B7_SQL" | grep -q "host_earnings_cents\|platform_fee_cents\|platform_share"; then
+PAY_BY_SITE_SQL=supabase/migrations/20261201150000_talli_pay_by_site.sql
+if [ -f "$B7_SQL" ] && [ -f "$PAY_BY_SITE_SQL" ] \
+   && ! cat "$B7_SQL" "$PAY_BY_SITE_SQL" | grep -vE '^\s*--' \
+        | grep -q "host_earnings_cents\|platform_fee_cents\|platform_share"; then
   pass "settlement never reads booking.host_earnings_cents, platform_fee_cents or host.platform_share"
 else
   fail "settlement reads the per-booking host earnings or platform_share"
