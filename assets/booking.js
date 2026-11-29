@@ -472,6 +472,7 @@
     state.tier = null;
     state.block = null;
     state.open = null;
+    state.shown = null;
     if (!sameNight) state.rows = [];
     el('bk-details').hidden = true;
     el('bk-extras-step').hidden = true;
@@ -651,6 +652,7 @@
     if (code === state.type) return;
     state.type = code;
     state.open = defaultBlockId(rowsOfType());
+    state.shown = null;
     // A block chosen for another type is no longer the thing being bought.
     if (state.tier) {
       state.tier = null;
@@ -873,6 +875,9 @@
     order.forEach(function (a) {
       var r = offer[a.block_id];
       a.full = !r || r.spots_left <= 0;
+      // Something to sell: space online, or a walk-up on the night. The
+      // same test that decides which rows the page keeps at all.
+      a.sellable = !!r && (r.spots_left > 0 || !!r.walk_ups_on_the_night);
       a.chosen = !!(state.block && state.block.block_id === a.block_id);
       a.label = a.full ? (r && r.walk_ups_on_the_night ? 'Walk-up' : 'Full')
                        : (state.type === ALL
@@ -886,13 +891,41 @@
     return { areas: order, framed: framed };
   }
 
-  // A tap on an area on the map. Under "All" it opens that area's card at
-  // its types: which type is still the customer's to choose. Under one
-  // type it chooses the area, if it has that type left; a sold-out area
-  // just shows its card, which says whether there are walk-ups.
+  // The areas nearest to one, for a tap that landed beside the house meant.
+  // Great-circle distance between anchors, nearest first, at most n, and
+  // never the area itself nor one with nothing to sell (full, no walk-ups).
+  // An area with no position cannot be placed, so it is left out too.
+  function nearestAreas(blockId, areas, n) {
+    var from = areas.filter(function (a) { return a.block_id === blockId; })[0];
+    if (!from || !from.at) return [];
+    return areas
+      .filter(function (a) { return a.block_id !== blockId && a.at && a.sellable; })
+      .map(function (a) { return { area: a, metres: metresBetween(from.at, a.at) }; })
+      .sort(function (x, y) { return x.metres - y.metres; })
+      .slice(0, n == null ? 3 : n)
+      .map(function (x) { return x.area; });
+  }
+
+  function metresBetween(p, q) {
+    var rad = Math.PI / 180;
+    var dLat = (q[0] - p[0]) * rad;
+    var dLng = (q[1] - p[1]) * rad;
+    var h = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+            Math.cos(p[0] * rad) * Math.cos(q[0] * rad) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+    return 2 * 6371000 * Math.asin(Math.min(1, Math.sqrt(h)));
+  }
+
+  // A tap on an area on the map. The cards below show that area first and
+  // then the three nearest others, so a tap on the wrong house still finds
+  // the right one. Under "All" it opens that area's card at its types:
+  // which type is still the customer's to choose. Under one type it
+  // chooses the area, if it has that type left; a sold-out area just shows
+  // its card, which says whether there are walk-ups.
   function pickArea(blockId) {
     var r = rowsOfType().filter(function (x) { return x.block_id === blockId; })[0];
     if (!r) return;
+    state.shown = [blockId].concat(
+      nearestAreas(blockId, mapModel(state.pins).areas, 3).map(function (a) { return a.block_id; }));
     if (state.type === ALL) { openArea(blockId, true); return; }
     state.open = blockId;
     if (r.spots_left > 0) chooseBlock(r);
@@ -990,9 +1023,17 @@
       return;
     }
 
-    // With the map on the page, only the area picked on it is shown here.
+    // With the map on the page, only the area picked on it is shown here,
+    // and after a tap on a pill the nearest few beside it, in that order.
     if (state.mapReady && rows.length > 1) {
       var picked = rows.filter(function (r) { return r.block_id === state.open; });
+      if (state.shown) {
+        var byBlock = {};
+        rows.forEach(function (r) { byBlock[r.block_id] = r; });
+        var near = state.shown.map(function (id) { return byBlock[id]; })
+          .filter(function (r) { return !!r; });
+        if (near.length) picked = near;
+      }
       if (!picked.length) {
         box.appendChild(make('p', 'bk-card-meta bk-blocks-lead bk-map-prompt',
           'Tap an area on the map to choose where to park.'));

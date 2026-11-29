@@ -70,7 +70,9 @@ test('a customer books a block from the series page, and is sent to that block',
   const grib = page.locator('#bk-blocks .bk-area', { hasText: 'Gribblehurst (test)' });
   // Said once the area is open, under its types: it has two driveways.
   await expect(page.locator('#bk-blocks .bk-area-note')).toContainText('or a driveway within 100m');
-  await expect(page.locator('#bk-blocks .bk-area')).toHaveCount(1);
+  // The tapped area, then the nearest other one (map.spec.js has the rest).
+  await expect(page.locator('#bk-blocks .bk-area')).toHaveCount(2);
+  await expect(page.locator('#bk-blocks .bk-area').first()).toContainText('Gribblehurst (test)');
   await tap(grib.locator('.bk-area-type', { hasText: 'Standard' }));
   await expect(page.locator('#bk-summary-price')).toHaveText('$40');
   await page.fill('#bk-name', 'Browser Buyer');
@@ -179,8 +181,8 @@ test('the type chips filter the map and its prices', async ({ page }) => {
   await page.locator('label.bk-chip', { hasText: 'Priority' }).click();
   await expect(pin(page, '$50')).toBeVisible();
   await pin(page, '$50').click();
-  await expect(blocks.locator('label.bk-card-block')).toHaveCount(1);
-  await expect(blocks.locator('label.bk-card-block')).toContainText('Gribblehurst (test)');
+  await expect(blocks.locator('label.bk-card-block')).toHaveCount(2);
+  await expect(blocks.locator('label.bk-card-block').first()).toContainText('Gribblehurst (test)');
   await expect(page.locator('#bk-summary-tier')).toContainText('Priority');
   await expect(page.locator('#bk-summary-price')).toHaveText('$50');
 
@@ -208,7 +210,7 @@ test('"All" is on, each area shows from its cheapest price, and a pin opens its 
   await expect(grib.locator('.bk-area-type')).toHaveCount(2);
   await expect(grib.locator('.bk-area-type', { hasText: 'Priority' }).locator('.bk-tier-price'))
     .toHaveText('$50');
-  await expect(blocks.locator('.bk-area')).toHaveCount(1);
+  await expect(blocks.locator('.bk-area')).toHaveCount(2);
 
   await grib.locator('.bk-area-type', { hasText: 'Priority' }).click();
   await expect(page.locator('#bk-summary-tier')).toContainText('Priority');
@@ -227,7 +229,9 @@ test('"All" is on, each area shows from its cheapest price, and a pin opens its 
   await pin(page, '$30+').dispatchEvent('click');
   const paice = blocks.locator('.bk-area', { hasText: 'Paice' });
   await expect(paice).toHaveClass(/is-open/);
-  await expect(grib).toHaveCount(0);
+  // Gribblehurst is now the neighbour: listed after Paice, and shut.
+  await expect(grib).not.toHaveClass(/is-open/);
+  await expect(grib.locator('input:checked')).toHaveCount(0);
   await expect(page.locator('#bk-details')).toBeHidden();
 });
 
