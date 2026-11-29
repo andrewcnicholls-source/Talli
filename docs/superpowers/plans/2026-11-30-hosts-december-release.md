@@ -143,7 +143,7 @@ mobile number so we can reach you on the night."
 - Modify `assets/admin/sites.js` (the Details section).
 - Modify `supabase/functions/gate-ops/handlers/sites.ts`
   (`save_site_details`).
-- Test: `supabase/tests/database/20_sells_extras.test.sql`,
+- Test: `supabase/tests/database/21_sells_extras.test.sql`,
   `tests/browser/customer.spec.js`.
 
 **Produces:**
@@ -255,7 +255,7 @@ no walk-ups are left out.
 - Modify `supabase/functions/gate-ops/auth.ts` (add to `OPERATOR_ONLY`,
   `:162`).
 - Modify `assets/admin/tonight.js` (the event's status area).
-- Test: `supabase/tests/database/21_set_event_time.test.sql`,
+- Test: `supabase/tests/database/22_set_event_time.test.sql`,
   `tests/functions/gate-ops-access.test.js`, `tests/browser/gate.spec.js`.
 
 **Produces:**
@@ -285,7 +285,7 @@ no walk-ups are left out.
 
 **Files:**
 - Create `supabase/migrations/20261201120000_talli_self_check_in.sql`.
-- Test: `supabase/tests/database/22_self_check_in.test.sql`.
+- Test: `supabase/tests/database/23_self_check_in.test.sql`.
 
 **Produces:**
 - `booking.self_checked_in_at timestamptz` and
@@ -432,7 +432,7 @@ no walk-ups are left out.
 - Modify `assets/admin/insights.js` (the message list).
 - Modify `functions/_lib/site.js` (`STATIC_PAGES`, `:76`), and add a
   footer link.
-- Test: `supabase/tests/database/23_host_application.test.sql`,
+- Test: `supabase/tests/database/24_host_application.test.sql`,
   `tests/functions/contact.test.js`, `tests/browser/contact.spec.js`.
 
 **Produces:**
@@ -469,7 +469,7 @@ no walk-ups are left out.
   `create or replace` in the new migration.
 - Modify `assets/admin/sites.js` (the host details).
 - Modify `functions/_lib/site.js` (`STATIC_PAGES`).
-- Test: `supabase/tests/database/24_host_agreement.test.sql`,
+- Test: `supabase/tests/database/25_host_agreement.test.sql`,
   `tests/browser/sites.spec.js`.
 
 **Produces:**
@@ -509,7 +509,7 @@ no walk-ups are left out.
 **Files:**
 - Create `supabase/migrations/20261201150000_talli_pay_by_site.sql`.
 - Modify `assets/admin/settle.js`.
-- Test: `supabase/tests/database/25_pay_by_site.test.sql`,
+- Test: `supabase/tests/database/26_pay_by_site.test.sql`,
   `tests/functions/settlement.test.js`, `tests/browser/settlement.spec.js`.
 
 **Produces:**
