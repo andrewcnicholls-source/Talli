@@ -262,3 +262,54 @@ test('a warden sees only alerts at their own sites, and cannot put away another 
     await rest(`gate_alert?plate=in.(${mine},${theirs})`, { method: 'DELETE' });
   }
 });
+
+// Quiet alerts are never put away unless tapped, so they pile up. They must
+// not crowd out a give-up, which is the one that matters.
+test('a give-up still reaches a warden behind a hundred and more quiet check-ins', async () => {
+  const quiet = Array.from({ length: 120 }, (_, i) => ({
+    event_id: FIX.night, property_id: FIX.gribAnchor, plate: plate('Q'), kind: 'checked_in',
+    urgent: false, created_at: new Date(Date.now() - 5 * 60000 - i).toISOString(),
+  }));
+  const old = { event_id: FIX.night, property_id: FIX.gribAnchor, plate: plate('O'),
+    kind: 'checked_in', urgent: false, created_at: new Date(Date.now() - 11 * 60000).toISOString() };
+  const urgent = { event_id: FIX.night, property_id: FIX.gribAnchor, plate: plate('U'),
+    kind: 'gave_up', urgent: true, created_at: new Date().toISOString() };
+  const oldUrgent = { event_id: FIX.night, property_id: FIX.gribAnchor, plate: plate('V'),
+    kind: 'gave_up', urgent: true, created_at: new Date(Date.now() - 3 * 3600000).toISOString() };
+  const all = [...quiet, old, urgent, oldUrgent];
+  await rest('gate_alert', { method: 'POST', body: all });
+  try {
+    const r = await gate('wardenGrib', { action: 'list' });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    const plates = r.body.alerts.map((a) => a.plate);
+    assert.ok(plates.includes(urgent.plate), 'the new give-up arrives');
+    assert.ok(plates.includes(oldUrgent.plate), 'an old give-up stays until put away');
+    assert.ok(!plates.includes(old.plate), 'a check-in older than ten minutes is not news');
+    assert.ok(quiet.some((a) => plates.includes(a.plate)), 'recent check-ins still show');
+    assert.ok(plates.length <= 100, 'the list is bounded');
+  } finally {
+    await rest(`gate_alert?plate=in.(${all.map((a) => a.plate).join(',')})`, { method: 'DELETE' });
+  }
+});
+
+// A night left live is over at 04:00 Auckland time the day after it began;
+// its alerts go with it, as self_check_in stops answering.
+test('alerts stop at 04:00 the day after the night began', async () => {
+  const [ev] = await rest(`event?id=eq.${FIX.night}&select=starts_at`);
+  const car = plate('Z');
+  await rest('gate_alert', { method: 'POST',
+    body: { event_id: FIX.night, property_id: FIX.gribAnchor, plate: car, kind: 'gave_up', urgent: true } });
+  try {
+    let r = await gate('wardenGrib', { action: 'list' });
+    assert.ok(r.body.alerts.some((a) => a.plate === car), 'shown while the night is on');
+
+    await rest(`event?id=eq.${FIX.night}`, { method: 'PATCH',
+      body: { starts_at: new Date(Date.now() - 3 * 86400000).toISOString() } });
+    r = await gate('wardenGrib', { action: 'list' });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.deepEqual(r.body.alerts, [], 'a night that ended days ago has nothing to say');
+  } finally {
+    await rest(`event?id=eq.${FIX.night}`, { method: 'PATCH', body: { starts_at: ev.starts_at } });
+    await rest(`gate_alert?plate=eq.${car}`, { method: 'DELETE' });
+  }
+});

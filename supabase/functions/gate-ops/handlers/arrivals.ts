@@ -43,17 +43,57 @@ async function holdsEveryBlock(caller: Ctx['caller']): Promise<boolean> {
 // screen needs to act on it.
 async function alertsFor(eventId: string, allowed: Set<string> | null, live: Row | null) {
   if (!live || String(live.id) !== eventId) return []
-  const { data, error } = await db.from('gate_alert')
+  if (Date.now() >= nightOverAt(String(live.starts_at))) return []
+  if (allowed !== null && allowed.size === 0) return []
+  // Both cuts are made in the query, before the limit: check-ins are never
+  // acked unless tapped, so on a busy night a limit applied first would be
+  // filled by old quiet ones and a newer give-up would reach nobody. Quiet
+  // alerts are only news for ten minutes, the same rule the screen applies;
+  // an urgent one stays until someone puts it away, and is read first, so
+  // even a flood of recent quiet ones cannot push it past the limit.
+  const recent = new Date(Date.now() - QUIET_ALERT_MS).toISOString()
+  let q = db.from('gate_alert')
     .select('id, kind, urgent, plate, created_at, property_id, property:property_id(name, address)')
     .eq('event_id', eventId).is('seen_at', null)
+    .or(`urgent.eq.true,created_at.gte.${recent}`)
+  if (allowed !== null) q = q.in('property_id', [...allowed])
+  const { data, error } = await q.order('urgent', { ascending: false })
     .order('created_at', { ascending: true }).limit(100)
   if (error) throw error
   return ((data ?? []) as Row[])
-    .filter((a: Row) => allowed === null || (a.property_id !== null && allowed.has(String(a.property_id))))
     .map((a: Row) => ({
       id: a.id, kind: a.kind, urgent: a.urgent, plate: a.plate,
       site: streetOf(a.property?.address, a.property?.name), created_at: a.created_at,
     }))
+}
+
+// How long a check-in is worth a toast. assets/admin/alerts.js holds the
+// same figure (STALE_MS); the two are one rule.
+const QUIET_ALERT_MS = 10 * 60 * 1000
+
+// When a night left live stops being tonight: 04:00 Auckland time on the
+// day after it started, as self_check_in works it out (migration
+// 20261201120000). Alerts of a night that is over are not news.
+function nightOverAt(startsAt: string): number {
+  const zone = 'Pacific/Auckland'
+  const parts = (t: number) => {
+    const o: Record<string, number> = {}
+    for (const p of new Intl.DateTimeFormat('en-CA', {
+      timeZone: zone, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric',
+      hour: 'numeric', minute: 'numeric', second: 'numeric',
+    }).formatToParts(new Date(t))) if (p.type !== 'literal') o[p.type] = Number(p.value)
+    return o
+  }
+  const start = parts(Date.parse(startsAt))
+  // The wall clock "next day 04:00" read as if it were UTC, then moved by
+  // what Auckland's offset is at that moment.
+  const wall = Date.UTC(start.year, start.month - 1, start.day + 1, 4, 0, 0)
+  let guess = wall
+  for (let i = 0; i < 2; i++) {
+    const g = parts(guess)
+    guess = wall - (Date.UTC(g.year, g.month - 1, g.day, g.hour, g.minute, g.second) - guess)
+  }
+  return guess
 }
 
 // The same cut as private.street_of in the database: up to the first
