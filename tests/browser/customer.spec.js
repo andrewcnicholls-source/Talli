@@ -28,6 +28,17 @@ test.afterAll(() => berm(false));
 // the pill drawn on it is what shows and takes the tap.
 const pin = (page, text) => page.locator('#bk-map .bk-map-pin .bk-map-pill', { hasText: text });
 
+// Until the pins have been read and the map is drawn, every area is listed
+// (the cards are all there is to pick from); once it is up, only the area
+// picked on it is. So a test that means "the open area is Paice" waits for
+// the list to shrink to one first: asserting on `.bk-card-area` straight
+// away is a strict-mode failure whenever the pins are slow, which on a
+// tablet they sometimes are.
+async function expectOnlyPaiceOpen(page) {
+  await expect(page.locator('#bk-blocks .bk-area')).toHaveCount(1);
+  await expect(page.locator('#bk-blocks .bk-area .bk-card-area')).toContainText('Paice');
+}
+
 // Open the night's booking flow from the series page.
 async function tap1(page) {
   await page.locator(`#night-${FIX.night}`).getByRole('link', { name: 'Book parking' }).click();
@@ -238,7 +249,7 @@ test('"All" is on, each area shows from its cheapest price, and a pin opens its 
 test('an extra shows its price top right and its stepper bottom right', async ({ page }) => {
   await page.goto(`/events/${await seriesOf(FIX.night)}?night=${FIX.night}`);
   // 86 Paice Ave is the open area, and the one that sells extras.
-  await expect(page.locator('#bk-blocks .bk-area .bk-card-area')).toContainText('Paice');
+  await expectOnlyPaiceOpen(page);
   await page.locator('#bk-blocks .bk-area-type', { hasText: 'Standard' }).click();
   const card = page.locator('#bk-extras .bk-extra').first();
   await expect(card).toBeVisible();
@@ -285,7 +296,7 @@ test('an area with one driveway on the map has no "within 100m" note', async ({ 
   await berm(false);
   await page.goto(`/events/${await seriesOf(FIX.night)}`);
   await tap1(page);
-  await expect(page.locator('#bk-blocks .bk-area .bk-card-area')).toContainText('Paice');
+  await expectOnlyPaiceOpen(page);
   await expect(page.locator('#bk-blocks .bk-area-note')).toHaveCount(0);
   await expect(page.locator('#bk-blocks')).not.toContainText(/within 100m|warden/i);
 });
