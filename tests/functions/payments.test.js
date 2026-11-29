@@ -188,7 +188,7 @@ test('the confirmation answer says whether extras and a marshal are promised', a
   }
 });
 
-test('a webhook with no signature is refused',, async () => {
+test('a webhook with no signature is refused', async () => {
   const r = await callFn('stripe-webhook', JSON.stringify(completed('x')));
   assert.equal(r.status, 400);
 });
