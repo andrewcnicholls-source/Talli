@@ -52,14 +52,12 @@
     show(el('cf-problem'));
   }
 
-  // The anchor "or a driveway within 100m" on multi-driveway nights, else
-  // the house. Worked out by get-booking from the database.
+  // The exact driveway the booking holds, as get-booking gives it. Nobody
+  // stands at a simple site to show anyone in, so there is no "or nearby".
   function whereText(b) {
     var w = b.where;
     var addr = w && w.address ? w.address : (b.property ? b.property.address : null);
-    if (!addr) return null;
-    var shortAddr = String(addr).split(',')[0];
-    return w && w.nearby ? shortAddr + ', or a driveway within 100m' : shortAddr;
+    return addr ? String(addr).split(',')[0] : null;
   }
 
   // Eden Park's own conditions of entry: what can come through the gates,
@@ -168,7 +166,19 @@
 
     var come = el('cf-come-to');
     if (come && whereText(b)) {
-      come.textContent = 'Come to ' + whereText(b) + ' — a Talli warden will meet you and show you where to park.';
+      come.textContent = 'Come to ' + whereText(b) + '.';
+    }
+    // The arrival and courtesy lines are the server's, the same words as
+    // the confirmation email (supabase/functions/_shared/confirmation-copy.ts).
+    var arrive = el('cf-arrive');
+    if (arrive && b.arrival_line) {
+      arrive.textContent = b.arrival_line;
+      show(arrive);
+    }
+    var courtesy = el('cf-courtesy');
+    if (courtesy && b.courtesy) {
+      courtesy.textContent = b.courtesy;
+      show(courtesy);
     }
 
     renderConditions(b.event);

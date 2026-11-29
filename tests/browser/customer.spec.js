@@ -63,6 +63,13 @@ test('a customer books a block from the series page, and is sent to that block',
   await page.fill('#bk-phone', '021 555 0142');
   await page.fill('#bk-rego', rego);
 
+  // Said before the Pay button, not after: it is part of what they agree to.
+  await expect(page.locator('#bk-courtesy')).toHaveText('You may be blocking someone in. Please be courteous, come back promptly, and answer your phone if we call.');
+  const before = await page.evaluate(() =>
+    !!(document.getElementById('bk-courtesy').compareDocumentPosition(
+      document.getElementById('bk-submit')) & Node.DOCUMENT_POSITION_FOLLOWING));
+  expect(before, 'the courtesy line comes before the Pay button').toBe(true);
+
   let sent = null;
   await page.route('**/functions/v1/create-checkout', async (route) => {
     sent = route.request().postDataJSON();
@@ -87,6 +94,12 @@ test('a customer books a block from the series page, and is sent to that block',
 
   await tap(page.locator('#bk-submit'));
   await expect(page.locator('#cf-headline')).toHaveText(/booked in/);
+  // The exact driveway, the arrival line and the courtesy line; no warden
+  // promised and no "within 100m".
+  await expect(page.locator('#cf-courtesy')).toHaveText('You may be blocking someone in. Please be courteous, come back promptly, and answer your phone if we call.');
+  await expect(page.locator('#cf-arrive')).toHaveText(/^Arrive from \d{1,2}:\d{2}(am|pm)\. Earlier is easier\.$/);
+  await expect(page.locator('#cf-come-to')).toHaveText(/^Come to .+\.$/);
+  await expect(page.locator('.cf-next')).not.toContainText(/within 100m|warden will/i);
   // Night, area, type, pay: the details are typed, not tapped.
   expect(taps.length).toBeLessThanOrEqual(4);
 

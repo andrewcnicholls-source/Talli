@@ -348,6 +348,9 @@ export const BOOKING_FLOW = `<div class="bk-flow ev-flow">
         </div>
 
         <p class="bk-error" id="bk-error" role="alert" hidden></p>
+        <!-- Andrew's wording, as on book.html (a unit test holds the copies
+             to supabase/functions/_shared/confirmation-copy.ts). -->
+        <p class="bk-hint" id="bk-courtesy">You may be blocking someone in. Please be courteous, come back promptly, and answer your phone if we call.</p>
         <button type="submit" class="btn btn-primary bk-submit" id="bk-submit">Continue to payment</button>
         <p class="bk-fineprint">
           You&rsquo;ll be taken to Stripe to pay by card. Your space is held while you check out.
@@ -642,7 +645,7 @@ function renderUnavailable(opts) {
 // never needs reprinting when a position is corrected.
 //
 // A slug names a site (its own driveway) or a block (the area a customer
-// books: its anchor's address "or a driveway within 100m"). Both are read
+// books, the area around its anchor's address). Both are read
 // with the anon key: active sites and blocks, their addresses, positions
 // and pictures, which are public by design. The bank details a warden's
 // Site guide shows are not readable here, and this file never asks.
@@ -748,10 +751,12 @@ export function renderPlace(project, place, opts) {
 
   const walk = place.walk_minutes != null
     ? `<p class="go-walk">${esc(place.walk_minutes)} min walk to Eden Park</p>` : '';
+  // A block can hold several driveways, and nobody stands at any of them:
+  // the confirmation names the exact one, so this page never promises "or
+  // nearby" or a warden.
   const where = place.kind === 'block' && place.several
-    ? `<p class="go-note">Come to ${esc(street)}. A Talli warden will meet you and show you which
-  driveway to park in — it may be one of the neighbours within 100m.</p>`
-    : `<p class="go-note">A Talli warden will meet you on the driveway and show you where to park.</p>`;
+    ? `<p class="go-note">Your booking confirmation names the exact driveway. This is the area it is in, near ${esc(street)}.</p>`
+    : `<p class="go-note">Come to ${esc(street)}.</p>`;
 
   const pictures = place.pictures.map((pic) => `    <figure class="go-pic">
       <img src="${esc(sitePictureUrl(project, pic.path))}" alt="${esc(pic.caption || 'Where to park at ' + street)}" loading="lazy">

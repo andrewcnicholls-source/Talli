@@ -67,7 +67,6 @@
       a.appendChild(make('span', 'gh-area-name', street(anchor.address) || b.name));
       var meta = [];
       if (anchor.walk_minutes != null) meta.push(anchor.walk_minutes + ' min walk to Eden Park');
-      meta.push('or a driveway within 100m');
       a.appendChild(make('span', 'gh-area-meta', meta.join(' · ')));
       a.appendChild(make('span', 'gh-area-go', 'Directions →'));
       li.appendChild(a);

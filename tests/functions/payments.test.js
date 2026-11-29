@@ -164,6 +164,28 @@ test('a webhook signed with the wrong secret confirms nothing', async () => {
   assert.equal(row.status, 'held');
 });
 
+// The confirmation page's answer names the exact driveway the booking
+// holds (the neighbour, not the block's anchor), says when to arrive, and
+// asks for courtesy, in Andrew's words. No "within 100m", no warden.
+test('the confirmation answer names the exact driveway, arrival and courtesy', async () => {
+  const id = await heldBooking();
+  const session = `cs_test_${plate('GB')}`;
+  const sent = await deliver(completed(id, session));
+  assert.equal(sent.status, 200, sent.text);
+  // The page finds its booking by session id; 15:30 is Auckland time.
+  await rest(`booking?id=eq.${id}`, { method: 'PATCH',
+    body: { stripe_checkout_session_id: session, arrival_from: '2026-12-17T02:30:00Z' } });
+  const [site] = await rest(`property?id=eq.${FIX.gribNeighbour}&select=address`);
+
+  const r = await callFn('get-booking', { session_id: session });
+  assert.equal(r.status, 200, r.text);
+  assert.equal(r.body.where.address, site.address, 'the booked driveway, not the block anchor');
+  assert.equal(r.body.arrival_line, 'Arrive from 3:30pm. Earlier is easier.');
+  assert.equal(r.body.courtesy,
+    'You may be blocking someone in. Please be courteous, come back promptly, and answer your phone if we call.');
+  assert.doesNotMatch(r.text, /within 100m|warden will meet you/i);
+});
+
 test('a correctly signed delivery confirms the booking, and a repeat is ignored', async () => {
   const id = await heldBooking();
   const event = completed(id);

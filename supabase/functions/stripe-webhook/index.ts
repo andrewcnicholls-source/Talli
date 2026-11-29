@@ -15,6 +15,7 @@
 import Stripe from 'https://esm.sh/stripe@18.5.0?target=denonext'
 import { createClient } from 'jsr:@supabase/supabase-js@2.119.0'
 import { annotate, logger, serve } from '../_shared/log.ts'
+import { arrivalLine, COURTESY } from '../_shared/confirmation-copy.ts'
 
 const log = logger('stripe-webhook')
 
@@ -240,19 +241,9 @@ async function sendConfirmationEmail(bookingId: string): Promise<void> {
     const reference = String(b.id).slice(0, 8).toUpperCase()
     const total = (b.amount_cents ?? 0) + (b.addons_cents ?? 0) + (b.surcharge_cents ?? 0)
     const spot = String(tier?.label ?? b.tier_code).split(/\s+—\s+/)[0]
-    // In a block with several driveways selling tonight, the customer is
-    // booked for the anchor "or within 100m" and the warden places them.
-    let address = property?.address ?? null
-    if (property?.block_id) {
-      const { data: sites } = await db.from('event_offer')
-        .select('property_id, property:property_id!inner(block_id)')
-        .eq('event_id', b.event_id)
-        .eq('property.block_id', property.block_id)
-      const anchor = (property as Row).block?.anchor?.address ?? address
-      if ((sites ?? []).length > 1 && anchor) {
-        address = `${anchor} — or a driveway within 100m. A Talli warden will show you where.`
-      }
-    }
+    // The exact driveway the booking holds. Nobody stands at a simple site
+    // to show anyone in, so the email never says "or nearby".
+    const address = property?.address ?? null
     // Directions to the block they booked: its /go/ page (plan A4), the
     // page its Locate Us card opens. A site with no block has its own.
     // With neither, the list of every block on /getting-here.
@@ -286,10 +277,11 @@ async function sendConfirmationEmail(bookingId: string): Promise<void> {
     // on the booking: telling someone to have handy a thing they never gave
     // us reads as a mistake, because it is one.
     //
-    // Nothing here names an arrival time. The booking's own window is in the
-    // table above, worked out from kick-off for this event, and a second
-    // instruction beside it could only ever agree with it by accident.
+    // The arrival line is worked out from the same booking window as the
+    // Arrive row above, so the two cannot disagree.
     const onTheNight = [
+      arrivalLine(b.arrival_from),
+      COURTESY,
       'Please follow the marshal’s directions on where to park. We double-park ' +
         'to fit everyone in, and on a full night that can mean being parked in ' +
         'an overflow area.',

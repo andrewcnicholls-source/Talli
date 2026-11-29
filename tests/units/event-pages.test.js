@@ -265,3 +265,18 @@ test('the What\'s on cards open their series at the nights', async () => {
   const html = renderCatalogue(project, [series], { now: new Date('2029-12-01') });
   assert.match(html, /href="\/events\/x#ev-nights"/);
 });
+
+test('a /go page promises no warden and no "within 100m", for a site or a block', async () => {
+  const site = await load();
+  const project = site.projectFor('talli.co.nz');
+  const base = { slug: 'x', name: 'X', address: '70 Gribblehurst Rd, Sandringham', pictures: [], nights: [] };
+  for (const place of [
+    { ...base, kind: 'site' },
+    { ...base, kind: 'block', several: true },
+    { ...base, kind: 'block', several: false },
+  ]) {
+    const html = site.renderPlace(project, place, { now: new Date('2026-12-01T00:00:00Z') });
+    assert.doesNotMatch(html, /within 100m|warden will/i, JSON.stringify(place));
+    assert.match(html, /70 Gribblehurst Rd/, 'the street is named');
+  }
+});
