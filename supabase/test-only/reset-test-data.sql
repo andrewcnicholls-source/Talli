@@ -51,6 +51,12 @@ begin;
 -- and booking_transfer, and it must go before event: booking.event_id is
 -- ON DELETE RESTRICT, on purpose, so nothing can quietly delete a night
 -- someone has paid for.
+--
+-- The self check-in tables go too. The fixture nights survive a reset,
+-- so a plate locked out while testing on a phone would otherwise stay
+-- locked out (gave_up) for as long as the night lasts.
+delete from gate_alert;
+delete from self_check_in_try;
 delete from bay_allocation;
 delete from booking;
 delete from event_interest;

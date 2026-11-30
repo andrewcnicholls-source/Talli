@@ -129,8 +129,9 @@
 
         <div class="bk-field-row">
           <div class="bk-field">
-            <label for="bk-phone">Phone <span class="bk-optional">optional</span></label>
-            <input type="tel" id="bk-phone" name="phone" autocomplete="tel">
+            <label for="bk-phone">Mobile</label>
+            <input type="tel" id="bk-phone" name="phone" autocomplete="tel" required>
+            <span class="bk-hint">So we can reach you on the night.</span>
           </div>
           <div class="bk-field">
             <label for="bk-rego">Number plate</label>
@@ -154,6 +155,11 @@
         </div>
 
         <p class="bk-error" id="bk-error" role="alert" hidden></p>
+
+        <!-- Said before the Pay button, in Andrew's words. The same line is
+             in the confirmation email and on the confirmation page
+             (supabase/functions/_shared/confirmation-copy.ts). -->
+        <p class="bk-hint" id="bk-courtesy">You may be blocking someone in. Please be courteous, come back promptly, and answer your phone if we call.</p>
 
         <button type="submit" class="btn btn-primary bk-submit" id="bk-submit">Continue to payment</button>
 
@@ -194,8 +200,8 @@
 
 <footer>
   <div class="footer-inner">
-    <div><strong>Talli Parking</strong><br>86 Paice Ave, Sandringham, Auckland<br><a href="terms.html" style="font-size: 0.85em; text-decoration: underline;">Terms &amp; Conditions</a> &nbsp;<a href="privacy.html" style="font-size: 0.85em; text-decoration: underline;">Privacy</a></div>
-    <div>Book or ask a question:<br><a href="mailto:bookings@talli.co.nz">bookings@talli.co.nz</a></div>
+    <div><strong>Talli Parking</strong><br>86 Paice Ave, Sandringham, Auckland<br><a href="terms.html" style="font-size: 0.85em; text-decoration: underline;">Terms &amp; Conditions</a> &nbsp;<a href="privacy.html" style="font-size: 0.85em; text-decoration: underline;">Privacy</a> &nbsp;<a href="host-your-driveway.html" style="font-size: 0.85em; text-decoration: underline;">Host your driveway</a></div>
+    <div>Book or ask a question:<br><a href="mailto:bookings@talli.co.nz">bookings@talli.co.nz</a><br><a href="index.html#contact">Contact us, or text on the night</a></div>
   </div>
 </footer>
 

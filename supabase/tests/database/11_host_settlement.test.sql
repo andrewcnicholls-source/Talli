@@ -11,6 +11,12 @@
 --  3 Standard and 2 Priority. Their hosts are TEST Host A (anchor) and
 --  TEST Host B (neighbour). Bookings are written straight into the table:
 --  what is being proved is the arithmetic on whatever was sold.
+--
+--  This is the 'spaces' rule, which from December 2026 applies only to a
+--  night settled before 20261201150000_talli_pay_by_site (every other
+--  night pays each host by their own cars: 26_pay_by_site). So the night
+--  here is one of those: settled under 'spaces' before the release, and
+--  reopened — which is how its figures go on being worked out live.
 -- =====================================================================
 begin;
 create extension if not exists pgtap with schema extensions;
@@ -47,6 +53,11 @@ insert into event (id, name, venue, starts_at, gates_open_at, expected_end_at,
 select pg_temp.fx('night'), 'TEST — Settlement night', 'Eden Park', s, s - interval '90 minutes',
        s + interval '3 hours', s - interval '1 hour', 'on_sale'
   from (select date_trunc('day', now()) + interval '30 days 7 hours' as s) t;
+
+-- Settled before December and since reopened: a 'spaces' night.
+insert into night_settlement (event_id, block_id, is_settled, talli_parking_bps,
+       warden_parking_bps, host_parking_bps, warden_extras_bps, figures, host_rule)
+values (pg_temp.fx('night'), pg_temp.fx('block'), false, 0, 0, 10000, 0, '{}', 'spaces');
 
 insert into event_offer (event_id, property_id, status)
 values (pg_temp.fx('night'), pg_temp.fx('anchor'), 'confirmed'),

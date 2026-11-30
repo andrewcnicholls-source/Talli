@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Getting Here — Talli Parking</title>
-<meta name="description" content="Directions to Talli Parking's driveways near Eden Park, Sandringham. Pick your area for the address, maps and where to park.">
+<meta name="description" content="Directions to Talli Parking's driveways near Eden Park, Sandringham. Your booking confirmation has your exact address and directions.">
 <link rel="canonical" href="https://talli.co.nz/getting-here">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Poiret+One&family=Jost:wght@300;400;500&display=swap" rel="stylesheet">
@@ -36,11 +36,11 @@
   <div class="hero-rule"></div>
   <span class="eyebrow">Gate 01</span>
   <h1>Getting Here</h1>
-  <!-- Every parking area, each linking to its /go/ page (plan A4), loaded
-       by assets/getting-here.js. ?block=<id> links from older
-       confirmations forward to that block's /go/ page. -->
+  <!-- A dot per parking site, loaded by assets/getting-here.js; each opens
+       that site's /go/ page (plan A4). No addresses here. ?block=<id> links
+       from older confirmations forward to that block's /go/ page. -->
   <p>Talli parks in driveways around Sandringham, a few minutes' walk from Eden Park.
-  Your booking confirmation links straight to your area. Otherwise, pick it here.</p>
+  Your booking confirmation has your exact address and directions.</p>
 </header>
 
 <main class="wrap tight">
@@ -48,14 +48,13 @@
   <p class="gh-note" id="gh-note" hidden></p>
 
   <div id="gh-areas-wrap" hidden>
-    <!-- Eden Park and every area, as on the booking page. Tap a pill for
-         that area's directions. Hidden if the map cannot be drawn. -->
-    <div class="bk-map gh-map" id="gh-map" hidden aria-label="Map of Talli parking areas around Eden Park"></div>
-    <ul class="gh-areas" id="gh-areas"></ul>
+    <!-- Eden Park and a dot per site. Tap a dot for that site's directions.
+         Hidden if the map cannot be drawn. -->
+    <div class="bk-map gh-map" id="gh-map" hidden aria-label="Map of Talli parking sites around Eden Park"></div>
   </div>
 
   <noscript>
-    <p class="gh-note">The list of parking areas needs JavaScript. Your booking confirmation has
+    <p class="gh-note">The map of parking sites needs JavaScript. Your booking confirmation has
     your address and a directions link, or email
     <a href="mailto:bookings@talli.co.nz">bookings@talli.co.nz</a>.</p>
   </noscript>
@@ -64,7 +63,7 @@
 
   <div class="box" style="margin-top:24px;">
     <h3>Not booked yet?</h3>
-    <p>Pick your event and night, then the area you want to park in.</p>
+    <p>Pick your event and night, then the space you want.</p>
     <div class="btn-row">
       <a class="btn btn-primary" href="/events">See what's on</a>
     </div>
@@ -74,8 +73,8 @@
 
 <footer>
   <div class="footer-inner">
-    <div><strong>Talli Parking</strong><br>86 Paice Ave, Sandringham, Auckland<br><a href="terms.html" style="font-size: 0.85em; text-decoration: underline;">Terms & Conditions</a> &nbsp;<a href="privacy.html" style="font-size: 0.85em; text-decoration: underline;">Privacy</a></div>
-    <div>Book or ask a question:<br><a href="mailto:bookings@talli.co.nz">bookings@talli.co.nz</a></div>
+    <div><strong>Talli Parking</strong><br>86 Paice Ave, Sandringham, Auckland<br><a href="terms.html" style="font-size: 0.85em; text-decoration: underline;">Terms & Conditions</a> &nbsp;<a href="privacy.html" style="font-size: 0.85em; text-decoration: underline;">Privacy</a> &nbsp;<a href="host-your-driveway.html" style="font-size: 0.85em; text-decoration: underline;">Host your driveway</a></div>
+    <div>Book or ask a question:<br><a href="mailto:bookings@talli.co.nz">bookings@talli.co.nz</a><br><a href="index.html#contact">Contact us, or text on the night</a></div>
   </div>
 </footer>
 

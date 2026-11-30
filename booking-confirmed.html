@@ -66,16 +66,23 @@
     <div class="box cf-next">
       <h3>On the night</h3>
       <ul class="checklist">
-        <li id="cf-come-to">Come to the address above — a Talli warden will meet you and show you where to park.</li>
+        <li id="cf-come-to">Come to the address above.</li>
+        <li id="cf-arrive" hidden></li>
+        <li id="cf-courtesy" hidden></li>
         <li id="cf-conditions" hidden></li>
         <li>Have your license plate handy; that's how we find your booking.</li>
         <li><strong>Coming in a different car?</strong> Email <a href="mailto:bookings@talli.co.nz?subject=Change%20of%20license%20plate&amp;body=Booking%20reference%3A%0ANew%20license%20plate%3A">bookings@talli.co.nz</a> with your reference and the new plate before the night, so the marshal is looking for the right car.</li>
-        <li>Follow the marshal's directions on where to park. We double-park to fit everyone in, and on a full night that can mean the overflow area on the verge.</li>
-        <li>Ponchos, earplugs and lolly bags are available on arrival too, cash or bank transfer.</li>
+        <li id="cf-marshal" hidden>Follow the marshal's directions on where to park. We double-park to fit everyone in, and on a full night that can mean the overflow area on the verge.</li>
+        <li id="cf-extras-line" hidden>Ponchos, earplugs and lolly bags are available on arrival too, cash or bank transfer.</li>
       </ul>
       <div class="btn-row">
         <a class="btn btn-outline" id="cf-directions" href="getting-here.html">Directions &amp; map</a>
+        <!-- On the night (docs/plans/reviews-and-contact.md, slice 2): a
+             text with the booking already in it. confirmed.js fills the
+             body and makes it the main button on the day. -->
+        <a class="btn btn-outline" id="cf-text" href="sms:+6421347028" data-talli-sms>Text Andrew</a>
       </div>
+      <p class="cf-text-note">Running late, can&rsquo;t find us, or blocked in on the night? Text <a href="tel:+6421347028" data-talli-phone>021 347 028</a>. A text gets read at the gate when a call can&rsquo;t be heard.</p>
     </div>
 
     <!-- Rate us, tied to this booking (docs/plans/reviews-and-contact.md).
@@ -88,11 +95,12 @@
 
 <footer>
   <div class="footer-inner">
-    <div><strong>Talli Parking</strong><br>86 Paice Ave, Sandringham, Auckland<br><a href="terms.html" style="font-size: 0.85em; text-decoration: underline;">Terms &amp; Conditions</a> &nbsp;<a href="privacy.html" style="font-size: 0.85em; text-decoration: underline;">Privacy</a></div>
-    <div>Questions about your booking:<br><a href="mailto:bookings@talli.co.nz">bookings@talli.co.nz</a></div>
+    <div><strong>Talli Parking</strong><br>86 Paice Ave, Sandringham, Auckland<br><a href="terms.html" style="font-size: 0.85em; text-decoration: underline;">Terms &amp; Conditions</a> &nbsp;<a href="privacy.html" style="font-size: 0.85em; text-decoration: underline;">Privacy</a> &nbsp;<a href="host-your-driveway.html" style="font-size: 0.85em; text-decoration: underline;">Host your driveway</a></div>
+    <div>Questions about your booking:<br><a href="mailto:bookings@talli.co.nz">bookings@talli.co.nz</a><br><a href="index.html#contact">Contact us, or text on the night</a></div>
   </div>
 </footer>
 
+<script src="assets/contact-us.js"></script>
 <script src="assets/confirmed.js"></script>
 </body>
 </html>

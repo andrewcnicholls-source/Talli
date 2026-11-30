@@ -92,6 +92,34 @@ test('a warden sells a walk-up: cash by default, no tap to pay', async ({ page }
   expect([FIX.gribAnchor, FIX.gribNeighbour]).toContain(row.property_id);
 });
 
+// Extras are handed over by someone on site and the server refuses them
+// elsewhere, so a warden is never shown a price for them where they cannot
+// be sold. A site switched on to sell extras offers them again.
+test('the walk-up sheet offers extras only at a site that sells them', async ({ page }) => {
+  await signedIn(page, 'wardenGrib');
+  await openNight(page);
+  await page.click('#ad-sell-open');
+  await expect(page.locator('#ad-sell')).toBeVisible();
+  await expect(page.locator('#ad-sell-extras')).toBeHidden();
+  await expect(page.locator('#ad-sell-extras-label')).toBeHidden();
+
+  const sites = [FIX.gribAnchor, FIX.gribNeighbour];
+  try {
+    for (const id of sites) {
+      await rest(`property?id=eq.${id}`, { method: 'PATCH', body: { sells_extras: true } });
+    }
+    await page.reload();
+    await openNight(page);
+    await page.click('#ad-sell-open');
+    await expect(page.locator('#ad-sell-extras')).toBeVisible();
+    await expect(page.locator('#ad-sell-extras .ad-sell-extra').first()).toBeVisible();
+  } finally {
+    for (const id of sites) {
+      await rest(`property?id=eq.${id}`, { method: 'PATCH', body: { sells_extras: false } });
+    }
+  }
+});
+
 test('picking bank transfer on a walk-up shows the account to pay into', async ({ page }) => {
   const rego = plate('GB');
   made.push(rego);
@@ -219,6 +247,26 @@ test('the operator makes a night live from Tonight, and Arrivals follows', async
   }
 });
 
+test('the operator corrects the start time on Tonight, and it holds after a reload', async ({ page }) => {
+  await signedIn(page, 'operator');
+  await openNight(page);
+  const [was] = await rest(`event?id=eq.${FIX.night}&select=starts_at`);
+  try {
+    await page.click('#ad-tab-night');
+    await expect(page.locator('#ad-status-time-note'))
+      .toHaveText('Arrival windows and online close stay as they are.');
+    await page.fill('#ad-status-time', '2026-12-17T19:45');
+    await page.click('#ad-status-time-save');
+    await expect(page.locator('#ad-status-when')).toContainText('7:45pm');
+    await page.reload();
+    await page.click('#ad-tab-night');
+    await expect(page.locator('#ad-status-when')).toContainText('7:45pm');
+    await expect(page.locator('#ad-status-time')).toHaveValue('2026-12-17T19:45');
+  } finally {
+    await gate('operator', { action: 'set_event_time', event_id: FIX.night, starts_at: was.starts_at });
+  }
+});
+
 test("a warden's phone follows the live night, and says when there is none", async ({ page }) => {
   await signedIn(page, 'wardenGrib');
   await openNight(page);
@@ -253,4 +301,155 @@ test('a car refunded in full is found, greyed, and cannot be ticked in', async (
   await expect(refunded).toBeVisible();
   await expect(page.locator('#ad-list .ad-row:not(.is-refunded)')).toHaveCount(0);
   await expect(page.locator('#ad-list')).not.toContainText('Nothing matches');
+});
+
+test('a car that checked in at the sign shows a badge, and is still not ticked in', async ({ page }) => {
+  // gribCar is booked for every test in this file; its row is marked, and
+  // put back, so no extra space is taken from the night.
+  const [car] = await rest(`booking?vehicle_rego=eq.${gribCar}&event_id=eq.${FIX.night}&select=id`);
+  const mark = (at) => rest(`booking?id=eq.${car.id}`, { method: 'PATCH', body: {
+    self_checked_in_at: at, self_checked_in_property_id: at ? FIX.gribAnchor : null,
+  } });
+  await mark('2026-12-17T03:40:00Z');
+  try {
+    await signedIn(page, 'wardenGrib');
+    await openNight(page);
+    const row = page.locator('#ad-list .ad-row', { hasText: gribCar });
+    await expect(row.locator('.ad-chip.is-signed')).toContainText(/Checked in at sign \d{1,2}:\d{2}\s?[ap]m/i);
+    // Display only: the gate has not ticked it, so it is still to arrive.
+    await expect(row).not.toHaveClass(/is-arrived/);
+  } finally {
+    await mark(null);
+  }
+});
+
+/* ------------------------------------------------ alerts (Task 9)
+   The list is polled every REFRESH_MS; the page clock is faked so a test
+   can let one refresh pass instead of sitting through it. */
+
+async function alertsPage(page, who) {
+  await page.addInitScript(() => {
+    window.__buzz = [];
+    navigator.vibrate = (p) => { window.__buzz.push(p); return true; };
+  });
+  await page.clock.install();
+  await signedIn(page, who);
+  await openNight(page);
+}
+const oneRefresh = (page) => page.clock.runFor(31000);
+
+test('a check-in pops up as a quiet toast, and tapping it puts it away', async ({ page }) => {
+  await alertsPage(page, 'wardenGrib');
+  const [prop] = await rest(`property?id=eq.${FIX.gribAnchor}&select=address,name`);
+  const street = (prop.address || prop.name).split(',')[0].replace(/\s*\([^)]*\)\s*/g, ' ').trim();
+  const [b] = await rest(`booking?vehicle_rego=eq.${gribCar}&select=id`);
+  const [a] = await rest('gate_alert', { method: 'POST', prefer: 'return=representation', body: {
+    event_id: FIX.night, property_id: FIX.gribAnchor, booking_id: b.id, plate: gribCar,
+    kind: 'checked_in', urgent: false } });
+  try {
+    await expect(page.locator('#ad-alerts .ad-alert')).toHaveCount(0);
+    await oneRefresh(page);
+    const toast = page.locator('#ad-alerts .ad-alert');
+    await expect(toast).toHaveCount(1);
+    await expect(toast).toContainText(`${gribCar} checked in at ${street} — go and say hello.`);
+    await expect(toast).not.toHaveClass(/urgent/);
+    expect(await page.evaluate(() => window.__buzz)).toEqual([]);
+
+    await toast.click();
+    await expect(toast).toHaveCount(0);
+    await expect.poll(async () =>
+      (await rest(`gate_alert?id=eq.${a.id}&select=seen_at`))[0].seen_at).not.toBeNull();
+    await oneRefresh(page);
+    await expect(page.locator('#ad-alerts .ad-alert')).toHaveCount(0);
+  } finally {
+    await rest(`gate_alert?id=eq.${a.id}`, { method: 'DELETE' });
+  }
+});
+
+test('a wrong-site alert is urgent, buzzes, stays until tapped, and opens the car', async ({ page }) => {
+  await alertsPage(page, 'wardenGrib');
+  const [a] = await rest('gate_alert', { method: 'POST', prefer: 'return=representation', body: {
+    event_id: FIX.night, property_id: FIX.gribAnchor, plate: gribCar,
+    kind: 'gave_up', urgent: true } });
+  try {
+    await oneRefresh(page);
+    const alert = page.locator('#ad-alerts .ad-alert');
+    await expect(alert).toHaveCount(1);
+    await expect(alert).toHaveClass(/urgent/);
+    await expect(alert).toContainText(gribCar);
+    expect(await page.evaluate(() => window.__buzz)).toEqual([[200, 100, 200]]);
+
+    // It does not fade, and a later refresh neither repeats the buzz nor drops it.
+    await page.clock.runFor(120000);
+    await expect(alert).toHaveCount(1);
+    expect(await page.evaluate(() => window.__buzz)).toHaveLength(1);
+
+    // Tapping it opens that plate's booking, and puts the alert away.
+    await alert.click();
+    await expect(alert).toHaveCount(0);
+    await expect(page.locator('#ad-edit')).toBeVisible();
+    await expect(page.locator('#ad-edit-title')).toHaveText(gribCar);
+    await expect.poll(async () =>
+      (await rest(`gate_alert?id=eq.${a.id}&select=seen_at`))[0].seen_at).not.toBeNull();
+  } finally {
+    await rest(`gate_alert?id=eq.${a.id}`, { method: 'DELETE' });
+  }
+});
+
+test('an urgent alert whose acknowledgement fails shows again', async ({ page }) => {
+  await alertsPage(page, 'wardenGrib');
+  const [a] = await rest('gate_alert', { method: 'POST', prefer: 'return=representation', body: {
+    event_id: FIX.night, property_id: FIX.gribAnchor, plate: gribCar,
+    kind: 'gave_up', urgent: true } });
+  // The acknowledgement never reaches the server.
+  await page.route('**/functions/v1/gate-ops', async (route) => {
+    if (route.request().postDataJSON().action === 'ack_alert') {
+      return route.fulfill({ status: 500, json: { error: 'Network trouble' } });
+    }
+    return route.continue();
+  });
+  try {
+    await oneRefresh(page);
+    const alert = page.locator('#ad-alerts .ad-alert.urgent');
+    await expect(alert).toHaveCount(1);
+    await alert.click();
+    // Not acknowledged, so it is not put away: it is still there to act on.
+    await expect(page.locator('#ad-alerts .ad-alert.urgent')).toHaveCount(1);
+    expect((await rest(`gate_alert?id=eq.${a.id}&select=seen_at`))[0].seen_at).toBeNull();
+  } finally {
+    await rest(`gate_alert?id=eq.${a.id}`, { method: 'DELETE' });
+  }
+});
+
+test('an urgent alert for a plate with no booking here shows the plate in the search', async ({ page }) => {
+  const stranger = plate('GX');
+  await alertsPage(page, 'wardenGrib');
+  const [a] = await rest('gate_alert', { method: 'POST', prefer: 'return=representation', body: {
+    event_id: FIX.night, property_id: FIX.gribAnchor, plate: stranger,
+    kind: 'gave_up', urgent: true } });
+  try {
+    await oneRefresh(page);
+    const alert = page.locator('#ad-alerts .ad-alert.urgent');
+    await expect(alert).toContainText(stranger);
+    await alert.click();
+    await expect(alert).toHaveCount(0);
+    await expect(page.locator('#ad-edit')).toBeHidden();
+    await expect(page.locator('#ad-search')).toHaveValue(stranger);
+  } finally {
+    await rest(`gate_alert?id=eq.${a.id}`, { method: 'DELETE' });
+  }
+});
+
+test('a warden is not shown an alert from another block', async ({ page }) => {
+  await alertsPage(page, 'wardenGrib');
+  const stranger = plate('GY');
+  const [a] = await rest('gate_alert', { method: 'POST', prefer: 'return=representation', body: {
+    event_id: FIX.night, property_id: FIX.paice, plate: stranger, kind: 'gave_up', urgent: true } });
+  try {
+    await oneRefresh(page);
+    await expect(page.locator('#ad-list')).toBeVisible();
+    await expect(page.locator('#ad-alerts .ad-alert')).toHaveCount(0);
+  } finally {
+    await rest(`gate_alert?id=eq.${a.id}`, { method: 'DELETE' });
+  }
 });

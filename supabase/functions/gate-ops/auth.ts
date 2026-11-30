@@ -155,12 +155,12 @@ export async function mayTouchBooking(
 // live event for each: a warden cannot name another, and the operator's
 // Arrivals names none. The operator may still name any night, which is
 // how Tonight and Insights read the rest.
-export const LIVE_SCOPED = new Set(['list', 'tiers', 'sell', 'lose_space'])
+export const LIVE_SCOPED = new Set(['list', 'tiers', 'sell', 'lose_space', 'ack_alert'])
 
 // The night's prices, capacity, templates and event set-up are Andrew's.
 // A warden works the gate: check-in, walk-ups, fixing a booking.
 export const OPERATOR_ONLY = new Set([
-  'event_form', 'create_event', 'save_template', 'set_event_status',
+  'event_form', 'create_event', 'save_template', 'set_event_status', 'set_event_time',
   'set_capacity', 'set_price', 'apply_price_template', 'set_reserve',
   'set_offer_status', 'site_options', 'add_offer',
   'sites_setup', 'save_site', 'create_site', 'save_ring_pricing', 'set_block_ring',
@@ -176,6 +176,8 @@ export const OPERATOR_ONLY = new Set([
   'staff_list', 'invite_warden', 'set_warden_block', 'set_warden_active', 'rename_staff',
   // Reviews carry customers' names and contact details.
   'reviews',
+  // So does every contact-form message.
+  'contact_messages', 'set_contact_handled',
 ])
 
 export const denied = (c: Caller | Denied): c is Denied =>

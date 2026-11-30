@@ -123,6 +123,7 @@ test('the catalogue lists the series with its nights, and the sitemap its page',
   assert.match(map.headers.get('content-type'), /xml/);
   assert.ok(map.text.includes(`<loc>https://talli.co.nz/events/${series.slug}</loc>`));
   assert.ok(map.text.includes('<loc>https://talli.co.nz/events</loc>'));
+  assert.ok(map.text.includes('<loc>https://talli.co.nz/host-your-driveway</loc>'));
 });
 
 test('an unknown series is a 404 page that is never indexed', async () => {

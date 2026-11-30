@@ -99,7 +99,15 @@
       : each;
   }
 
+  // A block that sells no extras has no extras step, and whatever was
+  // picked for another block is not part of this order: the database
+  // refuses extras at such a site (EXTRAS_NOT_HERE).
+  function extrasHere() {
+    return !!(state.tier && state.tier.sells_extras);
+  }
+
   function pickedList() {
+    if (!extrasHere()) return [];
     return state.extras
       .map(function (item) {
         return { item: item, qty: state.picked[item.code] || 0 };
@@ -464,6 +472,7 @@
     state.tier = null;
     state.block = null;
     state.open = null;
+    state.shown = null;
     if (!sameNight) state.rows = [];
     el('bk-details').hidden = true;
     el('bk-extras-step').hidden = true;
@@ -516,7 +525,7 @@
         renderTypes(types);
         // 86 Pace is selected to begin with, so the map is never a blank
         // prompt; tapping another area on the map moves the selection.
-        if (state.open == null) state.open = defaultBlockId(rowsOfType());
+        if (state.open == null) state.open = wantedBlockId(rowsOfType()) || defaultBlockId(rowsOfType());
         renderBlocks();
       })
       .catch(function (err) {
@@ -581,6 +590,14 @@
     return home ? home.block_id : null;
   }
 
+  // ?night=<id>&block=<id>, from a sign's "Book this space now" (/go/<slug>):
+  // that area starts open instead, on that night, if the night sells it.
+  function wantedBlockId(rows) {
+    var id = param('block');
+    if (!id || !UUID.test(id) || !state.event || state.event.id !== param('night')) return null;
+    return rows.some(function (r) { return r.block_id === id; }) ? id : null;
+  }
+
   // Every type one area sells tonight, in the chips' order.
   function rowsOfArea(blockId) {
     var rank = {};
@@ -643,6 +660,7 @@
     if (code === state.type) return;
     state.type = code;
     state.open = defaultBlockId(rowsOfType());
+    state.shown = null;
     // A block chosen for another type is no longer the thing being bought.
     if (state.tier) {
       state.tier = null;
@@ -685,13 +703,18 @@
     var box = el('bk-map');
     state.pins = [];
     mapShown(false);
-    if (!box || (!window.L && !CFG.googleMapsKey)) return;
+    if (!box) return;
+    // The pins are also how many driveways each area has, which decides
+    // whether the area note is said, so they are read even with no map
+    // library to draw them on.
+    var canDraw = !!(window.L || CFG.googleMapsKey);
     read('/v_event_site_map?event_id=eq.' + encodeURIComponent(eventId) +
          '&select=block_id,block_name,lat,lng,is_anchor')
       .then(function (pins) {
         if (!state.event || state.event.id !== eventId) return;
         state.pins = (pins || []).filter(function (p) { return p.lat != null && p.lng != null; });
-        drawMap(box, state.pins);
+        if (canDraw) drawMap(box, state.pins);
+        else if (state.rows.length) renderBlocks();
       })
       .catch(function () { box.hidden = true; mapShown(false); });
   }
@@ -860,6 +883,9 @@
     order.forEach(function (a) {
       var r = offer[a.block_id];
       a.full = !r || r.spots_left <= 0;
+      // Something to sell: space online, or a walk-up on the night. The
+      // same test that decides which rows the page keeps at all.
+      a.sellable = !!r && (r.spots_left > 0 || !!r.walk_ups_on_the_night);
       a.chosen = !!(state.block && state.block.block_id === a.block_id);
       a.label = a.full ? (r && r.walk_ups_on_the_night ? 'Walk-up' : 'Full')
                        : (state.type === ALL
@@ -873,13 +899,41 @@
     return { areas: order, framed: framed };
   }
 
-  // A tap on an area on the map. Under "All" it opens that area's card at
-  // its types: which type is still the customer's to choose. Under one
-  // type it chooses the area, if it has that type left; a sold-out area
-  // just shows its card, which says whether there are walk-ups.
+  // The areas nearest to one, for a tap that landed beside the house meant.
+  // Great-circle distance between anchors, nearest first, at most n, and
+  // never the area itself nor one with nothing to sell (full, no walk-ups).
+  // An area with no position cannot be placed, so it is left out too.
+  function nearestAreas(blockId, areas, n) {
+    var from = areas.filter(function (a) { return a.block_id === blockId; })[0];
+    if (!from || !from.at) return [];
+    return areas
+      .filter(function (a) { return a.block_id !== blockId && a.at && a.sellable; })
+      .map(function (a) { return { area: a, metres: metresBetween(from.at, a.at) }; })
+      .sort(function (x, y) { return x.metres - y.metres; })
+      .slice(0, n == null ? 3 : n)
+      .map(function (x) { return x.area; });
+  }
+
+  function metresBetween(p, q) {
+    var rad = Math.PI / 180;
+    var dLat = (q[0] - p[0]) * rad;
+    var dLng = (q[1] - p[1]) * rad;
+    var h = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+            Math.cos(p[0] * rad) * Math.cos(q[0] * rad) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+    return 2 * 6371000 * Math.asin(Math.min(1, Math.sqrt(h)));
+  }
+
+  // A tap on an area on the map. The cards below show that area first and
+  // then the three nearest others, so a tap on the wrong house still finds
+  // the right one. Under "All" it opens that area's card at its types:
+  // which type is still the customer's to choose. Under one type it
+  // chooses the area, if it has that type left; a sold-out area just shows
+  // its card, which says whether there are walk-ups.
   function pickArea(blockId) {
     var r = rowsOfType().filter(function (x) { return x.block_id === blockId; })[0];
     if (!r) return;
+    state.shown = [blockId].concat(
+      nearestAreas(blockId, mapModel(state.pins).areas, 3).map(function (a) { return a.block_id; }));
     if (state.type === ALL) { openArea(blockId, true); return; }
     state.open = blockId;
     if (r.spots_left > 0) chooseBlock(r);
@@ -977,9 +1031,17 @@
       return;
     }
 
-    // With the map on the page, only the area picked on it is shown here.
+    // With the map on the page, only the area picked on it is shown here,
+    // and after a tap on a pill the nearest few beside it, in that order.
     if (state.mapReady && rows.length > 1) {
       var picked = rows.filter(function (r) { return r.block_id === state.open; });
+      if (state.shown) {
+        var byBlock = {};
+        rows.forEach(function (r) { byBlock[r.block_id] = r; });
+        var near = state.shown.map(function (id) { return byBlock[id]; })
+          .filter(function (r) { return !!r; });
+        if (near.length) picked = near;
+      }
       if (!picked.length) {
         box.appendChild(make('p', 'bk-card-meta bk-blocks-lead bk-map-prompt',
           'Tap an area on the map to choose where to park.'));
@@ -993,27 +1055,40 @@
       box.appendChild(make('p', 'bk-card-meta bk-blocks-lead', 'Pick where you\u2019d like to park.'));
     }
 
+    // What booking an area means is said under that area, and only for an
+    // area with more than one driveway on sale: nobody is stationed at a
+    // single-driveway site, and its confirmation names the exact driveway.
+    // Each card is judged by its own block, never by its neighbours.
     rows.forEach(function (r) {
-      if (state.type === ALL) { box.appendChild(areaCard(r)); return; }
+      var several = sitesInBlock(r.block_id) > 1;
+      if (state.type === ALL) {
+        box.appendChild(areaCard(r));
+        // Under "All" the note belongs to the area that is open.
+        if (several && r.block_id === state.open) box.appendChild(areaNote());
+        return;
+      }
       box.appendChild(blockCard(r));
       if (r.spots_left <= 0) box.appendChild(soldOutNote(r));
+      if (several) box.appendChild(areaNote());
     });
-    // What booking an area means, said once an area is on show, under it.
-    if (state.type !== ALL || rows.some(function (r) { return r.block_id === state.open; })) {
-      box.appendChild(areaNote());
-    }
     if (state.pins.length) drawMap(el('bk-map'), state.pins);
   }
 
-  // Under "All": one card per area at "from $X", which opens in place to
-  // the types that area sells, each with its own price. Choosing one of
-  // those is choosing the block, exactly as a card under a type chip is.
+  // Driveways on sale online in a block tonight, as the map has them. With
+  // no map data the answer is 0, so no promise is made that cannot be kept.
+  function sitesInBlock(blockId) {
+    return state.pins.filter(function (p) { return p.block_id === blockId; }).length;
+  }
+
   function areaNote() {
     return make('p', 'bk-card-meta bk-area-note',
       'You\u2019re booked for this address or a driveway within 100m \u2014 ' +
       'a Talli warden will show you in.');
   }
 
+  // Under "All": one card per area at "from $X", which opens in place to
+  // the types that area sells, each with its own price. Choosing one of
+  // those is choosing the block, exactly as a card under a type chip is.
   function areaCard(summary) {
     var blockId = summary.block_id;
     var open = state.open === blockId;
@@ -1141,7 +1216,7 @@
     return make('p', 'bk-soldout-note' + (r.walk_ups_on_the_night ? ' is-walk-up' : ''),
       r.walk_ups_on_the_night
         ? 'Sold out online — walk-up spaces on the night. Come to ' +
-          whereToCome(r) + ' and a Talli warden will park you.'
+          whereToCome(r) + '.'
         : 'Sold out online for this type.');
   }
 
@@ -1338,13 +1413,16 @@
     text(
       el('bk-summary-event'),
       state.event.name + ' · ' + asDate(state.event.starts_at) +
-      (tier.anchor_address ? ' · ' + shortAddress(tier.anchor_address) + ' or within 100m' : '')
+      (tier.anchor_address
+        ? ' · ' + shortAddress(tier.anchor_address) +
+          (sitesInBlock(tier.block_id) > 1 ? ' or within 100m' : '')
+        : '')
     );
 
     var arrival = el('bk-summary-arrival');
-    if (tier.arrival_from && tier.arrival_until) {
-      text(arrival, 'Arrive between ' + asTime(tier.arrival_from) +
-        ' and ' + asTime(tier.arrival_until));
+    if (tier.arrival_from) {
+      // The start of the window only, as the confirmation says it.
+      text(arrival, 'Arrive from ' + asTime(tier.arrival_from) + '. Earlier is easier.');
       arrival.hidden = false;
     } else {
       arrival.hidden = true;
@@ -1356,8 +1434,11 @@
     // Nothing here has to be answered, so making it a gate would only be a
     // toll booth in front of the form.
     show(el('bk-details'));
-    if (state.extras.length) reveal(el('bk-extras-step'));
-    else reveal(el('bk-details'));
+    if (state.extras.length && extrasHere()) reveal(el('bk-extras-step'));
+    else {
+      el('bk-extras-step').hidden = true;
+      reveal(el('bk-details'));
+    }
   }
 
   /* ------------------------------------------------------- step 3: details */
@@ -1379,7 +1460,7 @@
       expected_price_cents: state.tier.price_cents,
       name: form.name.value.trim(),
       email: form.email.value.trim(),
-      phone: form.phone.value.trim() || null,
+      phone: form.phone.value.trim(),
       vehicle_rego: form.rego.value.trim().toUpperCase(),
       // Advisory, not a product choice: it buys no different spot and costs
       // nothing. It exists so the marshal knows before waving the car in.

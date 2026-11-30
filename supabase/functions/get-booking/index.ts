@@ -13,6 +13,7 @@
 
 import { createClient } from 'jsr:@supabase/supabase-js@2.119.0'
 import { logger, serve } from '../_shared/log.ts'
+import { arrivalLine, COURTESY, sitesInBlock } from '../_shared/confirmation-copy.ts'
 
 const log = logger('get-booking')
 
@@ -43,20 +44,6 @@ const json = (body: unknown, status = 200) =>
     status,
     headers: { ...cors, 'Content-Type': 'application/json' },
   })
-
-async function whereToCome(eventId: string, property: Row | null) {
-  if (!property) return null
-  const own = property.address ?? null
-  if (!property.block_id) return { address: own, nearby: false }
-  const { data: sites } = await db.from('event_offer')
-    .select('property_id, property:property_id!inner(block_id)')
-    .eq('event_id', eventId)
-    .eq('property.block_id', property.block_id)
-  const anchor = property.block?.anchor?.address ?? own
-  return (sites ?? []).length > 1
-    ? { address: anchor, nearby: true }
-    : { address: own, nearby: false }
-}
 
 serve('get-booking', async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
@@ -100,7 +87,7 @@ serve('get-booking', async (req) => {
       db.from('event').select('name, venue, starts_at, series:series_id(kind, venue)')
         .eq('id', booking.event_id).maybeSingle(),
       db.from('property')
-        .select('name, address, walk_minutes, slug, block_id, ' +
+        .select('name, address, walk_minutes, slug, sells_extras, block_id, ' +
                 'block:block_id(name, slug, anchor:anchor_property_id(address))')
         .eq('id', booking.property_id)
         .maybeSingle(),
@@ -108,6 +95,10 @@ serve('get-booking', async (req) => {
       db.from('booking_addon').select('code, name, qty, amount_cents')
         .eq('booking_id', booking.id).order('code'),
     ])
+
+  // What the page may promise: extras only where they can be handed over,
+  // and a marshal only in an area with more than one driveway on sale.
+  const areaSites = await sitesInBlock(db, booking.event_id, (property as Row | null)?.block_id)
 
   return json({
     // Short enough to read down the phone, long enough not to collide.
@@ -133,10 +124,13 @@ serve('get-booking', async (req) => {
     must_depart_by: booking.must_depart_by,
     event: ev ?? null,
     property: property ?? null,
-    // Where to come, as the customer should read it. In a block with several
-    // driveways selling this event they are booked for the anchor "or within
-    // 100m" and a warden places them; otherwise it is the house itself. Same
-    // rule as the confirmation email.
-    where: await whereToCome(booking.event_id, property as Row | null),
+    // Where to come: the exact driveway the booking holds, as in the
+    // confirmation email. Nobody stands at a simple site to show anyone in.
+    where: property ? { address: (property as Row).address ?? null } : null,
+    // The same two lines the email carries, written once in _shared.
+    arrival_line: arrivalLine(booking.arrival_from),
+    courtesy: COURTESY,
+    sells_extras: (property as Row | null)?.sells_extras === true,
+    sites_in_area: areaSites,
   })
 }, { cors })

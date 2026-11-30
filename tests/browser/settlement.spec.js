@@ -2,14 +2,17 @@
    Settlement (plan B7), on a phone, a tablet and a desktop.
 
    Andrew opens a closed night at the foot of the Sites page, sees each
-   host's spaces and what they are owed, gives the wardens' amount to the
-   one warden who worked it, and settles it — then reopens it.
+   host's cars and what they are owed, gives the wardens' amount to the
+   one warden who worked it, and settles it — then reopens it. With the
+   wardens on 0% of both, there is no wardens' section at all, and the
+   night settles without one.
 
    The night is its own, made yesterday and already closed, with one cash
-   walk-up at each Gribblehurst (test) site, so the figures are known:
-   two $40 cars → parking $80 → wardens $16, hosts $40 ($20 each), Talli
-   $24. It is removed afterwards. The arithmetic itself is proved in the
-   database suite (11_host_settlement).
+   walk-up at each Gribblehurst (test) site, so the figures are known. At
+   30 / 20 / 50: two $40 cars → parking $80 → wardens $16, each host 50%
+   of their own $40 ($20), Talli $24. At 30 / 0 / 70: each host $28.
+   It is removed afterwards. The arithmetic itself is proved in the
+   database suite (26_pay_by_site, 11_host_settlement).
    ===================================================================== */
 'use strict';
 const crypto = require('node:crypto');
@@ -49,8 +52,17 @@ async function makeNight() {
   return id;
 }
 
-test.beforeEach(async () => { night = await makeNight(); });
+const SPLIT = 'settlement_setting?id=eq.true';
+let split = null;
+test.beforeEach(async () => {
+  [split] = await rest(`${SPLIT}&select=talli_parking_bps,warden_parking_bps,host_parking_bps,warden_extras_bps`);
+  await rest(SPLIT, { method: 'PATCH', body: {
+    talli_parking_bps: 3000, warden_parking_bps: 2000, host_parking_bps: 5000, warden_extras_bps: 1000,
+  } });
+  night = await makeNight();
+});
 test.afterEach(async () => {
+  if (split) { await rest(SPLIT, { method: 'PATCH', body: split }); split = null; }
   if (!night) return;
   await rest(`booking?event_id=eq.${night}`, { method: 'DELETE' });
   await rest(`event?id=eq.${night}`, { method: 'DELETE' });
@@ -72,11 +84,11 @@ test('a closed night is settled from the Sites page, by tapping', async ({ page 
   const card = settle.locator('.ad-settle-block', { hasText: 'Gribblehurst (test)' });
   await expect(card).toContainText('Not settled');
   await expect(card).toContainText('Spaces as they were when the night closed');
-  // Each host provided 3 spaces, and is owed half the hosts' $40.
+  // Each host had one $40 car at their site, and is owed 50% of it.
   const hosts = card.locator('.ad-settle-host');
   await expect(hosts).toHaveCount(2);
   for (const h of await hosts.all()) {
-    await expect(h).toContainText('3 spaces');
+    await expect(h).toContainText('1 car');
     await expect(h).toContainText('$20');
   }
   await expect(card.locator('.ad-settle-h', { hasText: 'Wardens' })).toContainText('$16');
@@ -100,6 +112,33 @@ test('a closed night is settled from the Sites page, by tapping', async ({ page 
   await card.getByRole('button', { name: 'Reopen Gribblehurst (test)' }).click();
   await expect(card).toContainText('Not settled');
   await expect(amount).toBeEnabled();
+});
+
+test('with nothing for the wardens there is no wardens’ section, and the night settles', async ({ page }) => {
+  page.on('dialog', (d) => d.accept());
+  await rest(SPLIT, { method: 'PATCH', body: {
+    talli_parking_bps: 3000, warden_parking_bps: 0, host_parking_bps: 7000, warden_extras_bps: 0,
+  } });
+  await signedIn(page, 'operator');
+  await page.goto('/admin');
+  await expect(page.locator('#ad-app')).toBeVisible();
+  await page.click('#ad-tab-sites');
+  await page.selectOption('#ad-settle-night', night);
+
+  const card = page.locator('#ad-settle .ad-settle-block', { hasText: 'Gribblehurst (test)' });
+  await expect(card).toContainText('Not settled');
+  const hosts = card.locator('.ad-settle-host');
+  await expect(hosts).toHaveCount(2);
+  for (const h of await hosts.all()) await expect(h).toContainText('$28');
+  await expect(card.locator('.ad-money-row', { hasText: 'Talli' })).toContainText('$24');
+  // No wardens anywhere: not in the split, not as a section to allocate.
+  await expect(card.locator('.ad-settle-wardens')).toHaveCount(0);
+  await expect(card.locator('.ad-money-row', { hasText: /^Wardens/ })).toHaveCount(0);
+  await expect(card.getByRole('button', { name: 'Save wardens’ split' })).toHaveCount(0);
+
+  await card.getByRole('button', { name: 'Settle Gribblehurst (test)' }).click();
+  await expect(card).toContainText('frozen');
+  await expect(card.locator('.ad-settle-wardens')).toHaveCount(0);
 });
 
 test('a warden is never shown settlement', async ({ page }) => {

@@ -19,13 +19,14 @@ export async function nightState(eventId: string, allowed: Set<string> | null = 
     // added. This join costs one small query and cannot go stale.
     db.from('booking')
       .select('id, surcharge_cents, vehicle_low_clearance, customer_email, hold_expires_at, ' +
-              'property_id, booked_property_id, checked_in_by, cash_collected_by, space_code')
+              'property_id, booked_property_id, checked_in_by, cash_collected_by, space_code, ' +
+              'self_checked_in_at, self_checked_in_property_id')
       .eq('event_id', eventId),
     // The driveways selling this night, with their block, so the screen can
     // offer "I'm at …" and say which site each car is at.
     db.from('event_offer')
       .select('property_id, status, property:property_id(name, address, lat, lng, site_guide_url, ' +
-              'fill_notes, slug, walk_minutes, block_id, ' +
+              'fill_notes, slug, walk_minutes, sells_extras, block_id, ' +
               'block:block_id(name, slug, sort_order, anchor_property_id))')
       .eq('event_id', eventId),
     // The one site a price is set on (plan B1); every other follows it.
@@ -70,6 +71,10 @@ export async function nightState(eventId: string, allowed: Set<string> | null = 
       // The type of space the car is in, when not the type it was sold
       // as: a Standard car in a Priority space (plan B5).
       space_code: b.space_code ?? null,
+      // The driver's own word that they have arrived (sign page). Shown as
+      // a badge only: it never stands in for checked_in_at.
+      self_checked_in_at: b.self_checked_in_at ?? null,
+      self_checked_in_property_id: b.self_checked_in_property_id ?? null,
     })
     surcharges.set(String(b.id), b.surcharge_cents ?? 0)
     if (b.vehicle_low_clearance) lowCars.add(String(b.id))
@@ -169,6 +174,7 @@ export async function nightState(eventId: string, allowed: Set<string> | null = 
       fill_notes: o.property?.fill_notes ?? null,
       slug: o.property?.slug ?? null,
       walk_minutes: o.property?.walk_minutes ?? null,
+      sells_extras: o.property?.sells_extras === true,
       pictures: pictures.get(String(o.property_id)) ?? [],
       block_id: o.property?.block_id ?? null,
       block_name: o.property?.block?.name ?? null,

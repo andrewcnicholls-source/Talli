@@ -151,3 +151,109 @@ test('an area on a boundary is put in a ring by hand, and taken back', async ({ 
     await gate('operator', { action: 'set_block_ring', block_id: grib, ring: 5 });
   }
 });
+
+// In production a double tap on Add site made two "87 Paice Avenue" sites
+// 1.4s apart: the first call was still in flight when the second click
+// arrived. Add is one tap, however many fingers land.
+test('add site twice quickly makes one site', async ({ page }) => {
+  const tag = crypto.randomBytes(3).toString('hex');
+  const name = `TEST B3 dbl ${tag}`;
+  await signedIn(page, 'operator');
+  await openSites(page);
+
+  // A slow phone: the answer comes back after the second tap has landed.
+  await page.route('**/functions/v1/gate-ops', async (route) => {
+    if (route.request().postDataJSON()?.action === 'add_site') {
+      await new Promise((r) => setTimeout(r, 800));
+    }
+    await route.continue();
+  });
+
+  await page.selectOption('#ad-site-pick', '__new');
+  const form = page.locator('#ad-site-form');
+  await expect(form).toContainText('A new site');
+  await form.getByLabel('Address', { exact: true }).fill(`${tag} Invented Road, Sandringham (test)`);
+  await form.getByLabel('Map position').fill('-36.881200, 174.741500');
+  await form.getByLabel('Site name').fill(name);
+  // An existing host and area, as the real double tap used: nothing new
+  // to collide on, so only the button decides how many sites there are.
+  await form.getByLabel('Host', { exact: true }).selectOption({ index: 0 });
+  await form.getByLabel('Area', { exact: true }).selectOption({ index: 0 });
+  await form.getByLabel('Walk to the venue (minutes)').fill('12');
+  await form.getByRole('button', { name: 'Add site' }).dblclick();
+
+  await expect(form).toContainText('Usual spaces');
+  const made = await rest(`property?name=eq.${encodeURIComponent(name)}&select=id`);
+  // Switch off whatever was made, so the other suites see their calendar.
+  for (const p of made) {
+    await gate('operator', { action: 'save_site_details', property_id: p.id, active: false });
+  }
+  expect(made).toHaveLength(1);
+});
+
+// A refused add must leave the button usable: the host fixes the form and
+// taps again.
+test('add site comes back to life after a refused add', async ({ page }) => {
+  const tag = crypto.randomBytes(3).toString('hex');
+  await signedIn(page, 'operator');
+  await openSites(page);
+  await page.route('**/functions/v1/gate-ops', async (route) => {
+    if (route.request().postDataJSON()?.action === 'add_site') {
+      await route.fulfill({ status: 500, contentType: 'application/json',
+        body: JSON.stringify({ error: 'Something went wrong.' }) });
+    } else {
+      await route.continue();
+    }
+  });
+
+  await page.selectOption('#ad-site-pick', '__new');
+  const form = page.locator('#ad-site-form');
+  await expect(form).toContainText('A new site');
+  await form.getByLabel('Address', { exact: true }).fill(`${tag} Invented Road, Sandringham (test)`);
+  await form.getByLabel('Map position').fill('-36.881200, 174.741500');
+  await form.getByLabel('Site name').fill(`TEST B3 500 ${tag}`);
+  await form.getByLabel('Host', { exact: true }).selectOption({ index: 0 });
+  await form.getByLabel('Area', { exact: true }).selectOption({ index: 0 });
+  const add = form.getByRole('button', { name: 'Add site' });
+  await add.click();
+  await expect(form.locator('.ad-sheet-error')).toBeVisible();
+  await expect(add).toBeEnabled();
+  expect(await rest(`property?name=eq.${encodeURIComponent(`TEST B3 500 ${tag}`)}&select=id`)).toHaveLength(0);
+});
+
+// The host agreement (Task 11): Hosts do not sign in yet, so Andrew records
+// that a host accepted host-terms.html. The line sits under the Host picker.
+const HOST_A = '11111111-1111-1111-1111-1111111111a1';
+
+test.describe('the host agreement', () => {
+  test.afterEach(async () => {
+    await rest(`host?id=eq.${HOST_A}`, { method: 'PATCH', body: {
+      agreement_version: null, agreement_accepted_at: null, agreement_accepted_by: null } });
+  });
+
+  test('a host who accepted shows the day and version', async ({ page }) => {
+    await rest(`host?id=eq.${HOST_A}`, { method: 'PATCH', body: {
+      agreement_version: '2026-12', agreement_accepted_at: '2026-12-01T09:00:00+13:00' } });
+    await signedIn(page, 'operator');
+    await openSites(page);
+    await page.selectOption('#ad-site-pick', FIX.gribAnchor);
+    await expect(page.locator('#ad-site-agreement'))
+      .toHaveText('Agreement accepted 1 Dec 2026 (version 2026-12)');
+    await expect(page.getByRole('button', { name: 'Record that they accepted the host agreement' }))
+      .toBeHidden();
+  });
+
+  test('one tap records it, as the signed-in operator', async ({ page }) => {
+    await signedIn(page, 'operator');
+    await openSites(page);
+    await page.selectOption('#ad-site-pick', FIX.gribAnchor);
+    await expect(page.locator('#ad-site-agreement')).toHaveText('Agreement not yet accepted');
+    await page.getByRole('button', { name: 'Record that they accepted the host agreement' }).click();
+    await expect(page.locator('#ad-site-agreement'))
+      .toContainText('Agreement accepted');
+    await expect(page.locator('#ad-site-agreement')).toContainText('(version 2026-12)');
+    const [h] = await rest(`host?id=eq.${HOST_A}&select=agreement_version,agreement_accepted_by`);
+    expect(h.agreement_version).toBe('2026-12');
+    expect(h.agreement_accepted_by).not.toBeNull();
+  });
+});

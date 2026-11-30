@@ -15,10 +15,35 @@ const { deliver, sessionCompleted } = require('../lib/stripe');
 const made = [];
 test.afterAll(() => forget(made));
 
+// The map counts a driveway only if it has a position, and the fixture berm
+// has none. A test says whether 86 Paice's area has one driveway on the map
+// or two (as in production), and it is put back after.
+const BERM = `property?id=eq.${FIX.berm}`;
+const berm = (on) => rest(BERM, { method: 'PATCH',
+  body: on ? { lat: -36.8801, lng: 174.7449 } : { lat: null, lng: null } });
+test.afterAll(() => berm(false));
+
 // The fixture nights' series page (plan A3: the flow lives there).
 // An area is picked on the map now; the pin itself is a 0x0 anchor and
 // the pill drawn on it is what shows and takes the tap.
 const pin = (page, text) => page.locator('#bk-map .bk-map-pin .bk-map-pill', { hasText: text });
+
+// Until the pins have been read and the map is drawn, every area is listed
+// (the cards are all there is to pick from); once it is up, only the area
+// picked on it is. So a test that means "the open area is Paice" waits for
+// the list to shrink to one first: asserting on `.bk-card-area` straight
+// away is a strict-mode failure whenever the pins are slow, which on a
+// tablet they sometimes are.
+async function expectOnlyPaiceOpen(page) {
+  await expect(page.locator('#bk-blocks .bk-area')).toHaveCount(1);
+  await expect(page.locator('#bk-blocks .bk-area .bk-card-area')).toContainText('Paice');
+}
+
+// Open the night's booking flow from the series page.
+async function tap1(page) {
+  await page.locator(`#night-${FIX.night}`).getByRole('link', { name: 'Book parking' }).click();
+  await expect(page.locator('#bk-tiers-step')).toBeVisible();
+}
 
 async function seriesOf(night) {
   const [{ event_series: series }] = await rest(`event?id=eq.${night}&select=event_series(slug)`);
@@ -31,6 +56,7 @@ test('a customer books a block from the series page, and is sent to that block',
   const taps = [];
   const tap = async (locator) => { taps.push(locator); await locator.click(); };
 
+  await berm(true);
   await page.goto(`/events/${await seriesOf(FIX.night)}`);
   await tap(page.locator(`#night-${FIX.night}`).getByRole('link', { name: 'Book parking' }));
   await expect(page.locator('#bk-tiers-step')).toBeVisible();
@@ -47,20 +73,33 @@ test('a customer books a block from the series page, and is sent to that block',
   await expect(page.locator('label.bk-chip', { hasText: 'Standard' }).locator('.bk-chip-price')).toHaveText('$30+');
   await expect(page.locator('label.bk-chip', { hasText: 'Priority' }).locator('.bk-chip-price')).toHaveText('$40+');
   await expect(page.locator('label.bk-chip', { hasText: 'Valet' }).locator('.bk-chip-price')).toHaveText('$45');
-  // The area at 86 Paice Ave is open by default, so the note about it is
-  // said under that area, the same as any other open area.
+  // The area at 86 Paice Ave has two driveways on sale (the yard and the
+  // berm) and is open by default, so the note about it is said under it.
   await expect(page.locator('#bk-blocks .bk-area-note')).toContainText('within 100m');
 
   await tap(pin(page, '$40+'));
   const grib = page.locator('#bk-blocks .bk-area', { hasText: 'Gribblehurst (test)' });
-  // Said once the area is open, under its types.
+  // Said once the area is open, under its types: it has two driveways.
   await expect(page.locator('#bk-blocks .bk-area-note')).toContainText('or a driveway within 100m');
-  await expect(page.locator('#bk-blocks .bk-area')).toHaveCount(1);
+  // The tapped area, then the nearest other one (map.spec.js has the rest).
+  await expect(page.locator('#bk-blocks .bk-area')).toHaveCount(2);
+  await expect(page.locator('#bk-blocks .bk-area').first()).toContainText('Gribblehurst (test)');
   await tap(grib.locator('.bk-area-type', { hasText: 'Standard' }));
   await expect(page.locator('#bk-summary-price')).toHaveText('$40');
+  // An area with several driveways keeps the promise in the summary.
+  await expect(page.locator('#bk-summary-event')).toContainText('or within 100m');
+  await expect(page.locator('#bk-summary-arrival')).not.toContainText('between');
   await page.fill('#bk-name', 'Browser Buyer');
   await page.fill('#bk-email', 'browser.buyer@example.com');
+  await page.fill('#bk-phone', '021 555 0142');
   await page.fill('#bk-rego', rego);
+
+  // Said before the Pay button, not after: it is part of what they agree to.
+  await expect(page.locator('#bk-courtesy')).toHaveText('You may be blocking someone in. Please be courteous, come back promptly, and answer your phone if we call.');
+  const before = await page.evaluate(() =>
+    !!(document.getElementById('bk-courtesy').compareDocumentPosition(
+      document.getElementById('bk-submit')) & Node.DOCUMENT_POSITION_FOLLOWING));
+  expect(before, 'the courtesy line comes before the Pay button').toBe(true);
 
   let sent = null;
   await page.route('**/functions/v1/create-checkout', async (route) => {
@@ -86,6 +125,12 @@ test('a customer books a block from the series page, and is sent to that block',
 
   await tap(page.locator('#bk-submit'));
   await expect(page.locator('#cf-headline')).toHaveText(/booked in/);
+  // The exact driveway, the arrival line and the courtesy line; no warden
+  // promised and no "within 100m".
+  await expect(page.locator('#cf-courtesy')).toHaveText('You may be blocking someone in. Please be courteous, come back promptly, and answer your phone if we call.');
+  await expect(page.locator('#cf-arrive')).toHaveText(/^Arrive from \d{1,2}:\d{2}(am|pm)\. Earlier is easier\.$/);
+  await expect(page.locator('#cf-come-to')).toHaveText(/^Come to .+\.$/);
+  await expect(page.locator('.cf-next')).not.toContainText(/within 100m|warden will/i);
   // Night, area, type, pay: the details are typed, not tapped.
   expect(taps.length).toBeLessThanOrEqual(4);
 
@@ -116,6 +161,26 @@ test('a customer books a block from the series page, and is sent to that block',
   expect(row).toEqual({ status: 'paid', amount_cents: 4000 });
 });
 
+test('submitting with no phone number shows the field and sends nothing', async ({ page }) => {
+  await page.goto(`/events/${await seriesOf(FIX.night)}?night=${FIX.night}`);
+  await pin(page, '$40+').click();
+  const grib = page.locator('#bk-blocks .bk-area', { hasText: 'Gribblehurst (test)' });
+  await grib.locator('.bk-area-type', { hasText: 'Standard' }).click();
+  await page.fill('#bk-name', 'Browser Buyer');
+  await page.fill('#bk-email', 'browser.nophone@example.com');
+  await page.fill('#bk-rego', 'NOPHN1');
+
+  let requests = 0;
+  await page.route('**/functions/v1/create-checkout', async (route) => {
+    requests += 1;
+    await route.abort();
+  });
+  await page.locator('#bk-submit').click();
+  expect(await page.locator('#bk-phone').evaluate((i) => i.validity.valueMissing)).toBe(true);
+  await expect(page.locator('#bk-phone')).toHaveAttribute('required', '');
+  expect(requests).toBe(0);
+});
+
 test('the type chips filter the map and its prices', async ({ page }) => {
   await page.goto(`/events/${await seriesOf(FIX.night)}?night=${FIX.night}`);
   const blocks = page.locator('#bk-blocks');
@@ -130,8 +195,8 @@ test('the type chips filter the map and its prices', async ({ page }) => {
   await page.locator('label.bk-chip', { hasText: 'Priority' }).click();
   await expect(pin(page, '$50')).toBeVisible();
   await pin(page, '$50').click();
-  await expect(blocks.locator('label.bk-card-block')).toHaveCount(1);
-  await expect(blocks.locator('label.bk-card-block')).toContainText('Gribblehurst (test)');
+  await expect(blocks.locator('label.bk-card-block')).toHaveCount(2);
+  await expect(blocks.locator('label.bk-card-block').first()).toContainText('Gribblehurst (test)');
   await expect(page.locator('#bk-summary-tier')).toContainText('Priority');
   await expect(page.locator('#bk-summary-price')).toHaveText('$50');
 
@@ -159,7 +224,7 @@ test('"All" is on, each area shows from its cheapest price, and a pin opens its 
   await expect(grib.locator('.bk-area-type')).toHaveCount(2);
   await expect(grib.locator('.bk-area-type', { hasText: 'Priority' }).locator('.bk-tier-price'))
     .toHaveText('$50');
-  await expect(blocks.locator('.bk-area')).toHaveCount(1);
+  await expect(blocks.locator('.bk-area')).toHaveCount(2);
 
   await grib.locator('.bk-area-type', { hasText: 'Priority' }).click();
   await expect(page.locator('#bk-summary-tier')).toContainText('Priority');
@@ -178,13 +243,16 @@ test('"All" is on, each area shows from its cheapest price, and a pin opens its 
   await pin(page, '$30+').dispatchEvent('click');
   const paice = blocks.locator('.bk-area', { hasText: 'Paice' });
   await expect(paice).toHaveClass(/is-open/);
-  await expect(grib).toHaveCount(0);
+  // Gribblehurst is now the neighbour: listed after Paice, and shut.
+  await expect(grib).not.toHaveClass(/is-open/);
+  await expect(grib.locator('input:checked')).toHaveCount(0);
   await expect(page.locator('#bk-details')).toBeHidden();
 });
 
 test('an extra shows its price top right and its stepper bottom right', async ({ page }) => {
   await page.goto(`/events/${await seriesOf(FIX.night)}?night=${FIX.night}`);
-  await pin(page, '$40+').click();
+  // 86 Paice Ave is the open area, and the one that sells extras.
+  await expectOnlyPaiceOpen(page);
   await page.locator('#bk-blocks .bk-area-type', { hasText: 'Standard' }).click();
   const card = page.locator('#bk-extras .bk-extra').first();
   await expect(card).toBeVisible();
@@ -205,6 +273,63 @@ test('an extra shows its price top right and its stepper bottom right', async ({
   expect(m.step.bottom).toBeGreaterThan(m.box.top + m.box.height / 2);
 });
 
+// Extras are handed over by someone on site, which only 86 Paice Ave has
+// (property.sells_extras). Elsewhere the step is not offered at all.
+test('booking the second area skips the extras step; 86 Paice Ave still shows it', async ({ page }) => {
+  await page.goto(`/events/${await seriesOf(FIX.night)}?night=${FIX.night}`);
+  await expect(page.locator('#bk-tiers-step')).toBeVisible();
+
+  const grib = () => page.locator('#bk-blocks .bk-area', { hasText: 'Gribblehurst (test)' });
+  await pin(page, '$40+').dispatchEvent('click');
+  await grib().locator('.bk-area-type', { hasText: 'Standard' }).click();
+  await expect(page.locator('#bk-details')).toBeVisible();
+  await expect(page.locator('#bk-extras-step')).toBeHidden();
+
+  // Back to Paice: the step comes back.
+  await pin(page, '$30+').dispatchEvent('click');
+  await page.locator('#bk-blocks .bk-area', { hasText: 'Paice' })
+    .locator('.bk-area-type', { hasText: 'Standard' }).click();
+  await expect(page.locator('#bk-extras-step')).toBeVisible();
+});
+
+// Nobody is stationed at a one-driveway area, and its confirmation names the
+// exact driveway, so the booking page makes no "or a driveway within 100m"
+// promise for it.
+test('an area with one driveway on the map has no "within 100m" note', async ({ page }) => {
+  await berm(false);
+  await page.goto(`/events/${await seriesOf(FIX.night)}`);
+  await tap1(page);
+  await expectOnlyPaiceOpen(page);
+  await expect(page.locator('#bk-blocks .bk-area-note')).toHaveCount(0);
+  await expect(page.locator('#bk-blocks')).not.toContainText(/within 100m|warden/i);
+  // Nor does the summary above the Pay button, once a type is chosen.
+  await page.locator('#bk-blocks .bk-area', { hasText: 'Paice' })
+    .locator('.bk-area-type', { hasText: 'Standard' }).click();
+  await expect(page.locator('#bk-summary-price')).toHaveText(/\$\d+/);
+  await expect(page.locator('#bk-summary-event')).not.toContainText('within 100m');
+  await expect(page.locator('#bk-summary-event')).toContainText('Fixture night');
+});
+
+// Under a type chip with no map to pick from, every area of that type is
+// listed. The note belongs to the card of the area that has several
+// driveways, and not to the one beside it that has one.
+test('under a type chip, only the multi-driveway card carries the note', async ({ page }) => {
+  await berm(false); // 86 Paice: one driveway on the map. Gribblehurst: two.
+  // No map library at all, whatever the network allows: neither Leaflet nor
+  // Google (talli-config carries a Google key in every environment).
+  for (const lib of ['**/assets/vendor/leaflet/leaflet.js', '**://maps.googleapis.com/**', '**://maps.gstatic.com/**']) {
+    await page.route(lib, (route) => route.abort());
+  }
+  await page.goto(`/events/${await seriesOf(FIX.night)}?night=${FIX.night}`);
+  await page.locator('label.bk-chip', { hasText: 'Standard' }).click();
+  const blocks = page.locator('#bk-blocks');
+  await expect(blocks.locator('label.bk-card-block')).toHaveCount(2);
+  const note = ':scope + .bk-area-note';
+  await expect(blocks.locator('label.bk-card-block', { hasText: 'Gribblehurst (test)' }).locator(note)).toHaveCount(1);
+  await expect(blocks.locator('label.bk-card-block', { hasText: 'Paice' }).locator(note)).toHaveCount(0);
+  await expect(blocks.locator('.bk-area-note')).toHaveCount(1);
+});
+
 test('a night sold out online says walk-ups are still possible, never how many', async ({ page }) => {
   await page.goto(`/events/${await seriesOf(FIX.soldOutNight)}?night=${FIX.soldOutNight}`);
   const blocks = page.locator('#bk-blocks');
@@ -216,6 +341,7 @@ test('a night sold out online says walk-ups are still possible, never how many',
   const note = blocks.locator('.bk-soldout-note');
   await expect(note).toHaveText(/Sold out online — walk-up spaces on the night/);
   await expect(note).toContainText('86 Paice Ave');
+  await expect(note).not.toContainText(/warden/i);
   await expect(blocks).not.toContainText(/\b\d+ (left|walk-up|space)/);
   await expect(page.locator('#bk-details')).toBeHidden();
 

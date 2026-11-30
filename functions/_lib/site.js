@@ -80,6 +80,8 @@ export const STATIC_PAGES = [
   '/eden-park',
   '/terms',
   '/privacy',
+  '/host-your-driveway',
+  '/host-terms',
 ];
 
 // --- reading the database --------------------------------------------------
@@ -326,8 +328,9 @@ export const BOOKING_FLOW = `<div class="bk-flow ev-flow">
         </div>
         <div class="bk-field-row">
           <div class="bk-field">
-            <label for="bk-phone">Phone <span class="bk-optional">optional</span></label>
-            <input type="tel" id="bk-phone" name="phone" autocomplete="tel">
+            <label for="bk-phone">Mobile</label>
+            <input type="tel" id="bk-phone" name="phone" autocomplete="tel" required>
+            <span class="bk-hint">So we can reach you on the night.</span>
           </div>
           <div class="bk-field">
             <label for="bk-rego">Number plate</label>
@@ -347,6 +350,9 @@ export const BOOKING_FLOW = `<div class="bk-flow ev-flow">
         </div>
 
         <p class="bk-error" id="bk-error" role="alert" hidden></p>
+        <!-- Andrew's wording, as on book.html (a unit test holds the copies
+             to supabase/functions/_shared/confirmation-copy.ts). -->
+        <p class="bk-hint" id="bk-courtesy">You may be blocking someone in. Please be courteous, come back promptly, and answer your phone if we call.</p>
         <button type="submit" class="btn btn-primary bk-submit" id="bk-submit">Continue to payment</button>
         <p class="bk-fineprint">
           You&rsquo;ll be taken to Stripe to pay by card. Your space is held while you check out.
@@ -444,14 +450,15 @@ ${opts.body}
     </div>
     <div>
       Book or ask a question:<br>
-      <a href="mailto:bookings@talli.co.nz">bookings@talli.co.nz</a>
+      <a href="mailto:bookings@talli.co.nz">bookings@talli.co.nz</a><br>
+      <a href="/#contact">Contact us, or text on the night</a>
     </div>
   </div>
 </footer>
 
 ${opts.booking ? INTEREST_SHEET + '\n\n' : ''}<script src="/assets/events.js"></script>${opts.booking
     ? '\n<script src="/assets/vendor/leaflet/leaflet.js"></script>\n<script src="/assets/booking.js"></script>'
-    : ''}
+    : ''}${opts.go ? '\n<script src="/assets/contact-us.js"></script>\n<script src="/assets/go.js"></script>' : ''}
 </body>
 </html>
 `;
@@ -640,7 +647,7 @@ function renderUnavailable(opts) {
 // never needs reprinting when a position is corrected.
 //
 // A slug names a site (its own driveway) or a block (the area a customer
-// books: its anchor's address "or a driveway within 100m"). Both are read
+// books, the area around its anchor's address). Both are read
 // with the anon key: active sites and blocks, their addresses, positions
 // and pictures, which are public by design. The bank details a warden's
 // Site guide shows are not readable here, and this file never asks.
@@ -674,11 +681,59 @@ export function mapLinks(place) {
   };
 }
 
+// How Talli is reached on the night, for the sign's Get help link: the same
+// number as TALLI.contact in assets/talli-config.js, which this server code
+// cannot load. tests/units/event-pages.test.js holds the two together, and
+// assets/contact-us.js rewrites the link from the config in the browser.
+export const CONTACT = { phone: '021 347 028', phoneIntl: '+6421347028' };
+
+// What Get help texts Andrew: the sign's street, and the plate if one was
+// typed. assets/go.js builds the same words as the plate is typed.
+export function helpBody(street, plate) {
+  return 'Talli help at ' + street + ', ' + (plate ? 'plate ' + plate : 'no plate') + ': ';
+}
+
+// Midnight in Auckland at the start of the day `days` after the one `now`
+// falls on (or `hours` past that midnight), as an instant. Worked out from
+// the zone rather than a fixed +13, so it is right either side of daylight
+// saving.
+function aucklandOffset(ms) {
+  const p = {};
+  for (const x of new Intl.DateTimeFormat('en-NZ', {
+    timeZone: TZ, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', second: '2-digit',
+  }).formatToParts(new Date(ms))) p[x.type] = Number(x.value);
+  return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - Math.floor(ms / 1000) * 1000;
+}
+export function aucklandMidnight(now, days, hours = 0) {
+  const p = {};
+  for (const x of new Intl.DateTimeFormat('en-NZ', {
+    timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit',
+  }).formatToParts(now)) p[x.type] = Number(x.value);
+  const wall = Date.UTC(p.year, p.month - 1, p.day + days, hours);
+  return new Date(wall - aucklandOffset(wall - aucklandOffset(wall)));
+}
+
 // The site or block a slug names, as one shape the page draws, or null.
+//
+// With it, two things about the night (December release):
+//
+//   live       the live night (event.is_live), until 04:00 Auckland time
+//              on the day after it starts, when the sign's own site
+//              sells on it — { event_id, starts_at, arrival_from_min,
+//              online_sales_close_at, series_slug } — else null. The
+//              sign's site is the site, or a block's anchor: the one
+//              self_check_in is asked about, by the rule it uses (an
+//              offer confirmed or pending). arrival_from_min is the
+//              earliest arrival_from of that site's types that night.
+//   yesterday  true on the calendar day, in Auckland, after a night in
+//              this area: the morning after, when the page asks how it
+//              went.
 export async function loadPlace(project, slug, now) {
   if (!SLUG.test(slug || '')) return null;
   let place = null;
   let siteIds = [];
+  let here = null;
 
   const sites = await read(project,
     '/property?slug=eq.' + encodeURIComponent(slug) + '&active=is.true' +
@@ -690,6 +745,7 @@ export async function loadPlace(project, slug, now) {
       lat: p.lat, lng: p.lng, walk_minutes: p.walk_minutes,
       pictures: (p.site_picture || []).slice().sort(byOrder),
     };
+    here = p;
     siteIds = [p.id];
     if (p.block_id) {
       const rows = await read(project, '/property?active=is.true&block_id=eq.' +
@@ -716,22 +772,62 @@ export async function loadPlace(project, slug, now) {
       pictures: (a.site_picture || []).slice().sort(byOrder),
       several: siteIds.length > 1,
     };
+    here = a;
   }
+  // The sign's site: what a check-in from this page is about, and the site
+  // a rating from it is for.
+  place.site_id = here.id;
+  place.site_slug = here.slug;
 
   place.nights = [];
+  place.live = null;
+  place.yesterday = false;
   if (siteIds.length) {
     // The nights this area takes part in: an offer that is on sale or
     // waiting on its host. A paused one sells nothing online.
     const offers = await read(project, '/event_offer?status=in.(confirmed,pending)' +
-      '&property_id=in.(' + siteIds.map(encodeURIComponent).join(',') + ')&select=event_id');
+      '&property_id=in.(' + siteIds.map(encodeURIComponent).join(',') + ')&select=event_id,property_id');
     const ids = [...new Set(offers.map((o) => o.event_id))];
     if (ids.length) {
+      const inIds = '&id=in.(' + ids.map(encodeURIComponent).join(',') + ')';
       place.nights = (await read(project,
-        '/event?' + LISTED + '&id=in.(' + ids.map(encodeURIComponent).join(',') + ')' +
+        '/event?' + LISTED + inIds +
         '&starts_at=gt.' + encodeURIComponent(now.toISOString()) +
         '&order=starts_at.asc,id.asc&limit=8' +
         '&select=' + NIGHT_FIELDS + ',event_series!inner(' + SERIES_FIELDS + ')'))
         .filter((n) => n.event_series && n.event_series.slug);
+
+      // Tonight. At most one night is live anywhere; it is live here only
+      // if the sign's own site sells on it. Closed counts: online sales
+      // close before the gate does.
+      const [live] = await read(project, '/event?is_live=is.true' +
+        '&status=in.(announced,on_sale,closed)&limit=1' +
+        '&select=id,starts_at,online_sales_close_at,event_series(slug)');
+      // A night left live overnight is over at 04:00 the next day, Auckland
+      // time (self_check_in has the same cut): the morning after asks for a
+      // rating, not a plate.
+      const over = live && now >= aucklandMidnight(new Date(live.starts_at), 1, 4);
+      if (live && !over && offers.some((o) => o.event_id === live.id && o.property_id === here.id)) {
+        const tiers = await read(project, '/event_offer?event_id=eq.' + encodeURIComponent(live.id) +
+          '&property_id=eq.' + encodeURIComponent(here.id) + '&status=in.(confirmed,pending)' +
+          '&select=offer_tier(arrival_from)');
+        const from = tiers.flatMap((o) => o.offer_tier || []).map((t) => t.arrival_from)
+          .filter(Boolean).sort((x, y) => Date.parse(x) - Date.parse(y))[0] || null;
+        place.live = {
+          event_id: live.id, starts_at: live.starts_at, arrival_from_min: from,
+          online_sales_close_at: live.online_sales_close_at,
+          series_slug: (live.event_series && live.event_series.slug) || null,
+        };
+      }
+
+      // The morning after: a night here that started yesterday, Auckland time.
+      if (!place.live) {
+        const last = await read(project, '/event?status=in.(on_sale,closed)' + inIds +
+          '&starts_at=gte.' + encodeURIComponent(aucklandMidnight(now, -1).toISOString()) +
+          '&starts_at=lt.' + encodeURIComponent(aucklandMidnight(now, 0).toISOString()) +
+          '&select=id&limit=1');
+        place.yesterday = last.length > 0;
+      }
     }
   }
   return place;
@@ -746,10 +842,12 @@ export function renderPlace(project, place, opts) {
 
   const walk = place.walk_minutes != null
     ? `<p class="go-walk">${esc(place.walk_minutes)} min walk to Eden Park</p>` : '';
+  // A block can hold several driveways, and nobody stands at any of them:
+  // the confirmation names the exact one, so this page never promises "or
+  // nearby" or a warden.
   const where = place.kind === 'block' && place.several
-    ? `<p class="go-note">Come to ${esc(street)}. A Talli warden will meet you and show you which
-  driveway to park in — it may be one of the neighbours within 100m.</p>`
-    : `<p class="go-note">A Talli warden will meet you on the driveway and show you where to park.</p>`;
+    ? `<p class="go-note">Your booking confirmation names the exact driveway. This is the area it is in, near ${esc(street)}.</p>`
+    : `<p class="go-note">Come to ${esc(street)}.</p>`;
 
   const pictures = place.pictures.map((pic) => `    <figure class="go-pic">
       <img src="${esc(sitePictureUrl(project, pic.path))}" alt="${esc(pic.caption || 'Where to park at ' + street)}" loading="lazy">
@@ -771,7 +869,65 @@ export function renderPlace(project, place, opts) {
     </li>`;
   }).join('\n');
 
-  const body = `<header class="hero compact go-hero">
+  // On the night (a live night at this sign's site): check in by plate,
+  // then directions, help and contact, and when to arrive. assets/go.js
+  // posts the plate to self-check-in and draws the answer in #go-answer.
+  // Get help works without it: a text to Andrew with the street in it.
+  const live = place.live || null;
+  const sms = 'sms:' + CONTACT.phoneIntl + '?&body=' + encodeURIComponent(helpBody(street, null));
+  const arrive = live && live.arrival_from_min
+    ? `\n    <p class="go-arrive" id="go-arrive">Arrive from ${esc(time(live.arrival_from_min))}. Earlier is easier.</p>` : '';
+  const directions = live
+    ? `<section class="go-live" id="go-live" aria-labelledby="go-live-title">
+    <form class="go-checkin" id="go-checkin" novalidate>
+      <h2 class="go-checkin-title" id="go-live-title">I&rsquo;ve parked</h2>
+      <label class="go-label" for="go-plate">Number plate</label>
+      <div class="go-checkin-row">
+        <input type="text" id="go-plate" name="plate" maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABC123">
+        <button type="submit" class="btn btn-primary" id="go-checkin-submit">Check in</button>
+      </div>
+      <p class="bk-error" id="go-checkin-error" role="alert" hidden></p>
+    </form>
+    <div class="go-answer" id="go-answer" role="status" aria-live="polite" hidden></div>
+    <div class="btn-row go-actions" id="go-actions">
+      <a class="btn btn-outline" id="go-google" href="${esc(maps.google)}" target="_blank" rel="noopener">Directions</a>
+      <a class="btn btn-outline go-help" id="go-help" href="${esc(sms)}" data-talli-sms data-sms-body="${esc(helpBody(street, null))}">Get help</a>
+      <a class="btn btn-outline" id="go-contact" href="/#contact">Contact us</a>
+    </div>${arrive}
+    <p class="go-apple"><a id="go-apple" href="${esc(maps.apple)}" target="_blank" rel="noopener">Or open in Apple Maps</a></p>
+  </section>`
+    : `<div class="btn-row go-maps">
+    <a class="btn btn-primary" id="go-google" href="${esc(maps.google)}" target="_blank" rel="noopener">Open in Google Maps</a>
+    <a class="btn btn-outline" id="go-apple" href="${esc(maps.apple)}" target="_blank" rel="noopener">Open in Apple Maps</a>
+  </div>`;
+
+  // The morning after a night here: the homepage's rating form, with this
+  // sign's site already chosen (assets/rate-us.js reads ?site=).
+  const rate = !live && place.yesterday && place.site_id
+    ? `
+  <section class="go-rate" id="go-rate">
+    <div class="section-label">Last night</div>
+    <h2>How was your night?</h2>
+    <p>Tell us what worked and what didn&rsquo;t. Every one of these gets read.</p>
+    <div class="btn-row"><a class="btn btn-primary" id="go-rate-link" href="/?site=${esc(encodeURIComponent(place.site_id))}#rate">Rate your night</a></div>
+  </section>
+  <hr class="thin">
+` : '';
+
+  // What assets/go.js needs: the site to check in at, and which night (if
+  // any) this copy was drawn for. A copy held in a cache across the start
+  // or end of the night sees that it is wrong and fetches itself again.
+  const data = [
+    ['data-go-site', place.site_id || ''],
+    ['data-go-slug', place.site_slug || ''],
+    ['data-go-street', street],
+    ['data-go-live', live ? live.event_id : ''],
+    ['data-go-series', live && live.series_slug ? live.series_slug : ''],
+    ['data-go-close', live && live.online_sales_close_at ? live.online_sales_close_at : ''],
+  ].map(([k, v]) => `${k}="${esc(v)}"`).join(' ');
+
+  const body = `<div id="go-page" ${data}>
+<header class="hero compact go-hero">
   <div class="hero-rule"></div>
   <span class="eyebrow">Locate us · Talli Parking</span>
   <h1>${esc(street)}</h1>
@@ -780,11 +936,8 @@ export function renderPlace(project, place, opts) {
 </header>
 
 <main class="wrap tight go-main">
-  <div class="btn-row go-maps">
-    <a class="btn btn-primary" id="go-google" href="${esc(maps.google)}" target="_blank" rel="noopener">Open in Google Maps</a>
-    <a class="btn btn-outline" id="go-apple" href="${esc(maps.apple)}" target="_blank" rel="noopener">Open in Apple Maps</a>
-  </div>
-  ${where}
+  ${directions}
+${rate}  ${where}
 ${pictures ? `  <div class="go-pics">\n${pictures}\n  </div>` : ''}
 
   <hr class="thin">
@@ -795,9 +948,11 @@ ${place.nights.length
     ? `  <ul class="go-nights">\n${nights}\n  </ul>`
     : `  <p class="ev-empty">Nothing on sale here just now.</p>`}
   <div class="btn-row"><a class="btn btn-outline" href="/events">See everything on at Eden Park</a></div>
-</main>`;
+</main>
+</div>`;
 
   return page({
+    go: true,
     title: street + ' — parking near Eden Park | Talli Parking',
     description: 'Directions to Talli Parking at ' + street + ', ' +
       (place.walk_minutes != null ? place.walk_minutes + ' minutes\u2019 walk' : 'a short walk') +
@@ -913,8 +1068,10 @@ export async function handlePlace(request, project, slug, now = new Date()) {
       headers: headers(HTML, project, { 'Cache-Control': 'public, max-age=60' }),
     });
   }
+  // On a live night a minute, not five: the page is the check-in, and
+  // assets/go.js corrects a copy held across the start or end of the night.
   return new Response(renderPlace(project, place, { now, noindex: project !== PRODUCTION }), {
-    headers: headers(HTML, project),
+    headers: headers(HTML, project, place.live ? { 'Cache-Control': 'public, max-age=60' } : {}),
   });
 }
 

@@ -33,6 +33,78 @@ async function holdsEveryBlock(caller: Ctx['caller']): Promise<boolean> {
   return every.length > 0 && every.every((id) => mine.has(id))
 }
 
+// What the signs have told the gate and nobody has put away yet (Task 9):
+// a driver checked in, or gave up. A warden is told about their own
+// sites; the operator about every one. Only the live night has any —
+// the signs only work on it, and an old night's alerts are not news.
+//
+// `site` is the street the sign was scanned at, which the driver chose,
+// so the plate is the part to trust. The id and the plate are all the
+// screen needs to act on it.
+async function alertsFor(eventId: string, allowed: Set<string> | null, live: Row | null) {
+  if (!live || String(live.id) !== eventId) return []
+  if (Date.now() >= nightOverAt(String(live.starts_at))) return []
+  if (allowed !== null && allowed.size === 0) return []
+  // Both cuts are made in the query, before the limit: check-ins are never
+  // acked unless tapped, so on a busy night a limit applied first would be
+  // filled by old quiet ones and a newer give-up would reach nobody. Quiet
+  // alerts are only news for ten minutes, the same rule the screen applies;
+  // an urgent one stays until someone puts it away, and is read first, so
+  // even a flood of recent quiet ones cannot push it past the limit.
+  const recent = new Date(Date.now() - QUIET_ALERT_MS).toISOString()
+  let q = db.from('gate_alert')
+    .select('id, kind, urgent, plate, created_at, property_id, property:property_id(name, address)')
+    .eq('event_id', eventId).is('seen_at', null)
+    .or(`urgent.eq.true,created_at.gte.${recent}`)
+  if (allowed !== null) q = q.in('property_id', [...allowed])
+  const { data, error } = await q.order('urgent', { ascending: false })
+    .order('created_at', { ascending: true }).limit(100)
+  if (error) throw error
+  return ((data ?? []) as Row[])
+    .map((a: Row) => ({
+      id: a.id, kind: a.kind, urgent: a.urgent, plate: a.plate,
+      site: streetOf(a.property?.address, a.property?.name), created_at: a.created_at,
+    }))
+}
+
+// How long a check-in is worth a toast. assets/admin/alerts.js holds the
+// same figure (STALE_MS); the two are one rule.
+const QUIET_ALERT_MS = 10 * 60 * 1000
+
+// When a night left live stops being tonight: 04:00 Auckland time on the
+// day after it started, as self_check_in works it out (migration
+// 20261201120000). Alerts of a night that is over are not news.
+function nightOverAt(startsAt: string): number {
+  const zone = 'Pacific/Auckland'
+  const parts = (t: number) => {
+    const o: Record<string, number> = {}
+    for (const p of new Intl.DateTimeFormat('en-CA', {
+      timeZone: zone, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric',
+      hour: 'numeric', minute: 'numeric', second: 'numeric',
+    }).formatToParts(new Date(t))) if (p.type !== 'literal') o[p.type] = Number(p.value)
+    return o
+  }
+  const start = parts(Date.parse(startsAt))
+  // The wall clock "next day 04:00" read as if it were UTC, then moved by
+  // what Auckland's offset is at that moment.
+  const wall = Date.UTC(start.year, start.month - 1, start.day + 1, 4, 0, 0)
+  let guess = wall
+  for (let i = 0; i < 2; i++) {
+    const g = parts(guess)
+    guess = wall - (Date.UTC(g.year, g.month - 1, g.day, g.hour, g.minute, g.second) - guess)
+  }
+  return guess
+}
+
+// The same cut as private.street_of in the database: up to the first
+// comma, anything in brackets taken out.
+function streetOf(address: unknown, name: unknown): string | null {
+  const street = String(address ?? '').split(',')[0].replace(/\s*\([^)]*\)\s*/g, ' ').trim()
+  return street || (name ? String(name) : null)
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
 export const arrivals: Record<string, Handler> = {
   // What the screen needs to open: who it just let in, and the list to
   // pick from. One round trip, because the alternative is a screen that
@@ -83,7 +155,30 @@ export const arrivals: Record<string, Handler> = {
       event_id: eventId,
       live_event_id: live ? String(live.id) : null,
       ...(await nightState(eventId, allowed)),
+      alerts: await alertsFor(eventId, allowed, live),
     })
+  },
+
+  // Putting an alert away: seen, by whom, for everyone covering the site.
+  // A warden may only put away one at their own sites — the same line
+  // `list` draws — and the live night's alone (LIVE_SCOPED). Seen once
+  // stays seen: a second tap changes nothing.
+  async ack_alert({ caller, body, eventId, allowed }: Ctx) {
+    const id = String(body.alert_id ?? '')
+    if (!UUID.test(id)) return json({ error: 'alert_id is required' }, 400)
+    const { data: row, error } = await db.from('gate_alert')
+      .select('event_id, property_id').eq('id', id).maybeSingle()
+    if (error) throw error
+    if (!row) return json({ error: 'No such alert.', code: 'NOT_FOUND' }, 404)
+    if (allowed !== null &&
+        (String(row.event_id) !== eventId || row.property_id === null || !allowed.has(String(row.property_id)))) {
+      return json({ error: 'That alert is not at one of your sites.', code: 'NOT_YOURS' }, 403)
+    }
+    const { error: uErr } = await db.from('gate_alert')
+      .update({ seen_at: new Date().toISOString(), seen_by: caller.me })
+      .eq('id', id).is('seen_at', null)
+    if (uErr) throw uErr
+    return json({ ok: true })
   },
 
   // What is still sellable right now, for the walk-up form.

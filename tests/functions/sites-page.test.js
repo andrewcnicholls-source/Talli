@@ -139,6 +139,23 @@ test('details are edited from the page, and a bad one is refused before the data
   assert.deepEqual(row, { fill_notes: 'Nose in, tight to the fence',
     site_guide_url: 'https://example.com/g.jpg', walk_minutes: 12 }, 'a field not sent is left alone');
 
+  // Whether the site hands over extras is a tick, off for a new site, and
+  // a save that does not mention it leaves it alone.
+  const [fresh] = await rest(`property?id=eq.${siteId}&select=sells_extras`);
+  assert.equal(fresh.sells_extras, false, 'a new site sells no extras');
+  ok(await gate('operator', { action: 'save_site_details', property_id: siteId, sells_extras: true }),
+    'ticking Sells extras');
+  const [ticked] = await rest(`property?id=eq.${siteId}&select=sells_extras`);
+  assert.equal(ticked.sells_extras, true);
+  ok(await gate('operator', { action: 'save_site_details', property_id: siteId, name: 'Same site' }), 'another field');
+  const [kept] = await rest(`property?id=eq.${siteId}&select=sells_extras`);
+  assert.equal(kept.sells_extras, true, 'a field not sent is left alone');
+  const listed = (await gate('operator', { action: 'sites_setup' })).body.sites
+    .find((x) => x.property_id === siteId);
+  assert.equal(listed.sells_extras, true, 'the Sites page is told');
+  ok(await gate('operator', { action: 'save_site_details', property_id: siteId, sells_extras: false }),
+    'unticking it');
+
   const half = await gate('operator', { action: 'save_site_details', property_id: siteId, lat: -36.8 });
   assert.equal(half.status, 400, 'half a position');
   const link = await gate('operator', {

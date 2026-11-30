@@ -97,9 +97,12 @@ test('a booking in a second block never shows a Paice Ave direction', async () =
     assert.doesNotMatch(main, /paice/i, `/go/${slug} says nothing of Paice Ave above the footer`);
     assert.match(main, /Gribblehurst/);
   }
-  // The block's page tells them a neighbour may be where they park.
+  // Nobody stands at a simple site, so the block's page promises neither a
+  // warden nor "or a driveway within 100m": the confirmation names the
+  // exact driveway.
   const block = await get(`/go/${gribBlock.slug}`);
-  assert.match(block.text, /within 100m/);
+  assert.doesNotMatch(block.text, /within 100m|warden will/i);
+  assert.match(block.text, /names the exact driveway/);
 });
 
 test('the public page never shows the bank details', async () => {

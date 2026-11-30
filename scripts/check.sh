@@ -89,7 +89,7 @@ bad = []
 pat = re.compile(r'(?:src|href)\s*=\s*["\']([^"\']+)["\']', re.I)
 for page in sorted(glob.glob('*.html')):
     for ref in pat.findall(open(page, encoding='utf-8').read()):
-        if re.match(r'^(https?:)?//|^(mailto|tel|data|javascript):|^#', ref, re.I):
+        if re.match(r'^(https?:)?//|^(mailto|tel|sms|data|javascript):|^#', ref, re.I):
             continue
         target = ref.split('?')[0].split('#')[0]
         if not target:
@@ -501,10 +501,13 @@ else
   fail "warden access: the staff functions could make or change an operator"
 fi
 # The per-booking host earnings are wrong by design under § 3.11: the
-# settlement migration may name them in its comments, never in its code.
+# settlement migrations (B7, and paying hosts by site from December 2026)
+# may name them in their comments, never in their code.
 B7_SQL=supabase/migrations/20261121100000_talli_host_settlement.sql
-if [ -f "$B7_SQL" ] \
-   && ! grep -vE '^\s*--' "$B7_SQL" | grep -q "host_earnings_cents\|platform_fee_cents\|platform_share"; then
+PAY_BY_SITE_SQL=supabase/migrations/20261201150000_talli_pay_by_site.sql
+if [ -f "$B7_SQL" ] && [ -f "$PAY_BY_SITE_SQL" ] \
+   && ! cat "$B7_SQL" "$PAY_BY_SITE_SQL" | grep -vE '^\s*--' \
+        | grep -q "host_earnings_cents\|platform_fee_cents\|platform_share"; then
   pass "settlement never reads booking.host_earnings_cents, platform_fee_cents or host.platform_share"
 else
   fail "settlement reads the per-booking host earnings or platform_share"
@@ -1078,6 +1081,13 @@ else
     fail "the test reset would hit the deletion guard — clear bookings and interest before events"
     printf '      booking:%s interest:%s event:%s\n' "${b:-none}" "${i:-none}" "${e:-none}"
   fi
+  # Fixture nights outlive a reset, so self check-in state must not: a
+  # plate locked out (gave_up) while device testing would stay locked.
+  if grep -q "^delete from gate_alert;" "$RESET" && grep -q "^delete from self_check_in_try;" "$RESET"; then
+    pass "the test reset clears self check-in alerts and tries"
+  else
+    fail "the test reset leaves gate_alert or self_check_in_try behind — a locked-out plate stays locked"
+  fi
 fi
 
 # ---------------------------------------------------------------------
@@ -1282,8 +1292,8 @@ IDX=supabase/functions/gate-ops/index.ts
 AUTH_TS=supabase/functions/gate-ops/auth.ts
 if grep -q "LIVE_SCOPED.has(action) && (!caller.all || !eventId)" "$IDX" \
    && grep -q "code: 'NOT_LIVE_EVENT'" "$IDX" \
-   && grep -q "LIVE_SCOPED = new Set(\['list', 'tiers', 'sell', 'lose_space'\])" "$AUTH_TS"; then
-  pass "gate-ops pins a warden's list, tiers, sell and lost spaces to the live night"
+   && grep -q "LIVE_SCOPED = new Set(\['list', 'tiers', 'sell', 'lose_space', 'ack_alert'])" "$AUTH_TS"; then
+  pass "gate-ops pins a warden's list, tiers, sell, lost spaces and alerts to the live night"
 else
   fail "gate-ops no longer pins a warden's Arrivals actions to the live night"
 fi
@@ -1325,6 +1335,32 @@ if grep -q "^  'reviews',$" supabase/functions/gate-ops/auth.ts; then
   pass "only the operator reads reviews on the gate screen"
 else
   fail "the gate-ops reviews action is not OPERATOR_ONLY"
+fi
+
+# ---------------------------------------------------------------------
+head "Contact messages are written through submit-contact and read by the operator only"
+# ---------------------------------------------------------------------
+# Every contact_message row is someone's email or phone number.
+CM_MIG="$(grep -l 'create table if not exists contact_message (' supabase/migrations/*.sql | sed -n 1p)"
+if [ -z "$CM_MIG" ]; then
+  fail "no migration creates the contact_message table"
+else
+  if grep -q 'revoke all on contact_message from public, anon, authenticated' "$CM_MIG" &&
+     grep -q 'alter table contact_message enable row level security' "$CM_MIG"; then
+    pass "contact_message has row level security and no grant to anon or authenticated"
+  else
+    fail "contact_message may be readable with the anon key"
+  fi
+  if grep -lE '(grant[^;]*on (table )?(public\.)?contact_message [^;]*to[^;]*(anon|authenticated)|create policy[^;]*on (public\.)?contact_message )' supabase/migrations/*.sql >/dev/null 2>&1; then
+    fail "a migration grants or opens contact_message to anon or authenticated"
+  else
+    pass "no migration opens contact_message to anon or authenticated"
+  fi
+fi
+if grep -q "'contact_messages', 'set_contact_handled'," supabase/functions/gate-ops/auth.ts; then
+  pass "only the operator reads and ticks off contact messages"
+else
+  fail "the gate-ops contact actions are not OPERATOR_ONLY"
 fi
 
 # ---------------------------------------------------------------------
@@ -1393,7 +1429,7 @@ if grep -q '<script src="assets/getting-here.js">' getting-here.html &&
    grep -q "window.location.replace('/go/'" assets/getting-here.js &&
    ! grep -qi 'paice' assets/getting-here.js &&
    ! grep -q 'maps?q=86' getting-here.html; then
-  pass "getting-here lists the areas, forwards ?block= to /go/, and names no address itself"
+  pass "getting-here draws a dot per site, forwards ?block= to /go/, and names no address itself"
 else
   fail "getting-here.html still states an address of its own, or no longer handles ?block="
 fi
@@ -1555,6 +1591,24 @@ run_stack_suites() {
     if [ -n "$serving" ] && [ "$serving" != "$want" ]; then
       printf '      the running stack serves %s; restarting it from this checkout\n' "$serving"
       "$SB" stop --workdir . >/dev/null 2>&1 || true
+    else
+      # The edge runtime is told which functions exist when the stack
+      # starts, and answers 404 for any added since. A new function would
+      # fail its suite on this machine and pass in CI, so restart for it.
+      known=$(docker inspect supabase_edge_runtime_talli \
+        --format '{{range .Config.Env}}{{println .}}{{end}}' 2>/dev/null \
+        | sed -n 's/^SUPABASE_INTERNAL_FUNCTIONS_CONFIG=//p')
+      if [ -n "$known" ]; then
+        for fn in supabase/functions/*/; do
+          fn=$(basename "$fn")
+          case "$fn" in _*) continue ;; esac
+          if ! printf '%s' "$known" | grep -q "\"$fn\":"; then
+            printf '      the running stack predates the %s function; restarting it\n' "$fn"
+            "$SB" stop --workdir . >/dev/null 2>&1 || true
+            break
+          fi
+        done
+      fi
     fi
   fi
 

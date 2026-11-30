@@ -15,6 +15,7 @@
 import Stripe from 'https://esm.sh/stripe@18.5.0?target=denonext'
 import { createClient } from 'jsr:@supabase/supabase-js@2.119.0'
 import { annotate, logger, serve } from '../_shared/log.ts'
+import { arrivalLine, COURTESY, EXTRAS_LINE, MARSHAL_LINE, sitesInBlock } from '../_shared/confirmation-copy.ts'
 
 const log = logger('stripe-webhook')
 
@@ -156,6 +157,8 @@ const TZ = 'Pacific/Auckland'
 const FROM_EMAIL = Deno.env.get('TALLI_FROM_EMAIL') ??
   'Talli Parking <bookings@talli.co.nz>'
 const REPLY_TO = Deno.env.get('TALLI_REPLY_TO') ?? 'bookings@talli.co.nz'
+// The on-the-night number, as assets/talli-config.js has it (TALLI.contact).
+const NIGHT_PHONE = Deno.env.get('TALLI_NIGHT_PHONE') ?? '021 347 028'
 
 const money = (cents: number) =>
   '$' + (cents % 100 === 0 ? (cents / 100).toFixed(0) : (cents / 100).toFixed(2))
@@ -229,7 +232,7 @@ async function sendConfirmationEmail(bookingId: string): Promise<void> {
       await Promise.all([
         db.from('event').select('name, starts_at').eq('id', b.event_id).maybeSingle(),
         db.from('property')
-          .select('name, address, slug, block_id, block:block_id(slug, anchor:anchor_property_id(address))')
+          .select('name, address, slug, sells_extras, block_id, block:block_id(slug, anchor:anchor_property_id(address))')
           .eq('id', b.property_id).maybeSingle(),
         db.from('offer_tier').select('label').eq('code', b.tier_code).limit(1).maybeSingle(),
         db.from('booking_addon').select('name, qty').eq('booking_id', b.id).order('code'),
@@ -238,19 +241,9 @@ async function sendConfirmationEmail(bookingId: string): Promise<void> {
     const reference = String(b.id).slice(0, 8).toUpperCase()
     const total = (b.amount_cents ?? 0) + (b.addons_cents ?? 0) + (b.surcharge_cents ?? 0)
     const spot = String(tier?.label ?? b.tier_code).split(/\s+—\s+/)[0]
-    // In a block with several driveways selling tonight, the customer is
-    // booked for the anchor "or within 100m" and the warden places them.
-    let address = property?.address ?? null
-    if (property?.block_id) {
-      const { data: sites } = await db.from('event_offer')
-        .select('property_id, property:property_id!inner(block_id)')
-        .eq('event_id', b.event_id)
-        .eq('property.block_id', property.block_id)
-      const anchor = (property as Row).block?.anchor?.address ?? address
-      if ((sites ?? []).length > 1 && anchor) {
-        address = `${anchor} — or a driveway within 100m. A Talli warden will show you where.`
-      }
-    }
+    // The exact driveway the booking holds. Nobody stands at a simple site
+    // to show anyone in, so the email never says "or nearby".
+    const address = property?.address ?? null
     // Directions to the block they booked: its /go/ page (plan A4), the
     // page its Locate Us card opens. A site with no block has its own.
     // With neither, the list of every block on /getting-here.
@@ -284,17 +277,20 @@ async function sendConfirmationEmail(bookingId: string): Promise<void> {
     // on the booking: telling someone to have handy a thing they never gave
     // us reads as a mistake, because it is one.
     //
-    // Nothing here names an arrival time. The booking's own window is in the
-    // table above, worked out from kick-off for this event, and a second
-    // instruction beside it could only ever agree with it by accident.
+    // The arrival line is worked out from the same booking window as the
+    // Arrive row above, so the two cannot disagree.
+    const areaSites = await sitesInBlock(db, b.event_id, (property as Row | null)?.block_id)
     const onTheNight = [
-      'Please follow the marshal’s directions on where to park. We double-park ' +
-        'to fit everyone in, and on a full night that can mean being parked in ' +
-        'an overflow area.',
+      arrivalLine(b.arrival_from),
+      COURTESY,
+      // Only where a marshal is stationed: an area with several driveways.
+      areaSites > 1 ? MARSHAL_LINE : null,
       b.vehicle_rego
         ? `Have your plate handy (${b.vehicle_rego}) — that is how we find your booking.`
         : null,
-      'Ponchos, earplugs and lolly bags are available on arrival, cash or bank transfer.',
+      // Only where they can be handed over (property.sells_extras).
+      (property as Row | null)?.sells_extras === true ? EXTRAS_LINE : null,
+      `Running late, can’t find us, or blocked in? Text Andrew on ${NIGHT_PHONE} with your reference. A text gets read at the gate when a call can’t be heard.`,
     ].filter((line): line is string => Boolean(line))
 
     const subject = ev?.name

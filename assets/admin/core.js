@@ -55,6 +55,8 @@ export var state = {
   scope: 'all',
   scopeSaved: undefined,
   view: null,
+  // What the signs have told the gate and nobody has put away (alerts.js).
+  alerts: [],
   // Spaces lost tonight, and the lost-space sheet's picks (plan B5).
   lost: [],
   lostSite: null,

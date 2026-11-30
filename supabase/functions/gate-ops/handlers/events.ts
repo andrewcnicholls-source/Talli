@@ -101,6 +101,23 @@ export const events: Record<string, Handler> = {
     return json({ ok: true, status: data })
   },
 
+  // A wrong guess at a concert's start time sent people early, and there
+  // was no way to change it. Moves the start and nothing else: arrival
+  // windows and the online close were set from the old time and stay as
+  // they are. The screen says so beside the field.
+  async set_event_time({ body, eventId, caller }: Ctx) {
+    if (!eventId) return json({ error: 'event_id is required' }, 400)
+    const at = new Date(String(body.starts_at ?? ''))
+    if (isNaN(at.getTime())) return json({ error: 'starts_at must be a date and time' }, 400)
+    const { data, error } = await db.rpc('set_event_starts_at', {
+      p_event_id: eventId,
+      p_starts_at: at.toISOString(),
+      p_by: caller.me,
+    })
+    if (error) return json(named(error), 409)
+    return json({ ok: true, starts_at: data })
+  },
+
   // The night the gate works (plan B2). One at a time: making one live
   // clears the last, in the database, in the same transaction. `live:
   // false` clears it without choosing another. Every warden's phone moves

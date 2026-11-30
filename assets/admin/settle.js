@@ -6,12 +6,20 @@
    One night, one card per block:
 
      Takings   — by channel and payment type, less refunds.
-     Split     — parking 30 / 20 / 50 (Talli, wardens, hosts), extras
-                 10 / 90 (wardens, Talli), surcharges Talli's.
-     Hosts     — each host's spaces provided and what they are owed,
-                 with their email and payout notes, editable.
+     Split     — parking between Talli, wardens and hosts; extras between
+                 wardens and Talli; surcharges Talli's. The percentages
+                 are settings (from December 2026: 30 / 0 / 70, extras
+                 all Talli's).
+     Hosts     — what each host is owed, with their email and payout
+                 notes, editable. From December 2026 ('own_cars') each
+                 host is paid their percentage of the parking at their
+                 own site — where the car parked. A night settled before
+                 that ('spaces') keeps the old rule: the hosts' share
+                 pooled and split by spaces provided.
      Wardens   — the wardens' amount, split between people by Andrew.
-                 Saved only when it adds up.
+                 Saved only when it adds up. Not shown at all when the
+                 wardens are on 0% of parking and extras and nothing is
+                 owed or allocated to them: there is nothing to split.
      Cash      — what each person collected in cash.
      Settle    — freezes the figures and the percentages; Reopen undoes it.
 
@@ -149,8 +157,12 @@ function render() {
   if (!b) return;
   b.innerHTML = '';
   section(b, 'Settlement',
-    'What each area took on a night, and who is owed what. Parking is split between Talli, ' +
-    'the wardens and the hosts; each host’s part is by the spaces they provided, not by the cars.');
+    'What each area took on a night, and who is owed what. ' +
+    (report && report.event_id === nightId && report.host_rule === 'spaces'
+      ? 'Parking is split between Talli, the wardens and the hosts; this night was settled ' +
+        'before December, so each host’s part is by the spaces they provided, not by the cars.'
+      : 'Each host is paid their share of the parking at their own site — where the car ' +
+        'parked, not where it was booked.'));
 
   var nights = settleNights();
   var pick = document.createElement('select');
@@ -187,8 +199,23 @@ function render() {
   percentages(b);
 }
 
+// The rule a block's hosts are paid by. Figures settled before December
+// 2026 do not say; they were all by spaces.
+function hostRule(blk, f) { return blk.host_rule || f.host_rule || 'spaces'; }
+
+// Nothing for the wardens and nothing to split: the wardens are on 0% of
+// both, and no amount is owed or allocated to anyone (a split saved at
+// the old percentages still shows, so it can be cleared).
+function noWardens(blk, f) {
+  var pc = f.percent || {};
+  var given = blk.settled ? (f.allocation || []) : (blk.allocation || []);
+  return Number(pc.warden_parking_bps) === 0 && Number(pc.warden_extras_bps) === 0 &&
+    Number(f.wardens_cents) === 0 && !given.length;
+}
+
 function blockCard(blk) {
   var f = blk.figures || {};
+  var byCars = hostRule(blk, f) === 'own_cars';
   var card = make('div', 'ad-settle-block');
   card.dataset.block = blk.block_id;
   card.appendChild(make('h3', 'ad-settle-name', blk.name));
@@ -229,33 +256,40 @@ function blockCard(blk) {
     pct(10000 - Number(pc.warden_extras_bps)) + ' of extras (' +
     money(f.extras_pool && f.extras_pool.talli_cents) + '), card surcharges (' +
     money(f.surcharge_cents) + ')');
-  row(split, 'Wardens', f.wardens_cents, pct(pc.warden_parking_bps) + ' of parking (' +
-    money(f.parking_pool && f.parking_pool.wardens_cents) + '), ' +
-    pct(pc.warden_extras_bps) + ' of extras (' + money(f.extras_pool && f.extras_pool.wardens_cents) + ')');
-  row(split, 'Hosts', f.hosts_cents, pct(pc.host_parking_bps) + ' of parking, by ' +
-    f.spaces + ' space' + (Number(f.spaces) === 1 ? '' : 's') + ' provided');
+  if (!noWardens(blk, f)) {
+    row(split, 'Wardens', f.wardens_cents, pct(pc.warden_parking_bps) + ' of parking (' +
+      money(f.parking_pool && f.parking_pool.wardens_cents) + '), ' +
+      pct(pc.warden_extras_bps) + ' of extras (' + money(f.extras_pool && f.extras_pool.wardens_cents) + ')');
+  }
+  row(split, 'Hosts', f.hosts_cents, byCars
+    ? pct(pc.host_parking_bps) + ' of the parking at each host’s own site'
+    : pct(pc.host_parking_bps) + ' of parking, by ' +
+      f.spaces + ' space' + (Number(f.spaces) === 1 ? '' : 's') + ' provided');
   if (f.no_spaces) {
     split.appendChild(make('p', 'ad-sheet-error',
       'No site provided a space, so the hosts’ half stays with Talli.'));
   }
   card.appendChild(split);
 
-  hostsSection(card, blk, f);
-  wardensSection(card, blk, f);
+  hostsSection(card, blk, f, byCars);
+  if (!noWardens(blk, f)) wardensSection(card, blk, f);
   cashSection(card, f);
   settleButtons(card, blk);
   return card;
 }
 
-function hostsSection(card, blk, f) {
+function hostsSection(card, blk, f, byCars) {
   var list = make('div', 'ad-money');
   list.appendChild(make('h4', 'ad-settle-h', 'Hosts'));
   (f.hosts || []).forEach(function (h) {
     var sites = (h.sites || []).map(function (s) {
+      if (byCars) return s.name + ' ' + money(Number(s.parking_cents) || 0);
       return s.name + ' ' + s.provided + (Number(s.lost) ? ' (' + s.confirmed + ' less ' + s.lost + ' lost)' : '');
     }).join(' · ');
-    var r = row(list, h.name || 'Host', h.amount_cents,
-      h.spaces + ' space' + (Number(h.spaces) === 1 ? '' : 's') + ' — ' + sites);
+    var cars = Number(h.cars) || 0;
+    var r = row(list, h.name || 'Host', h.amount_cents, byCars
+      ? cars + ' car' + (cars === 1 ? '' : 's') + ' parked — ' + sites
+      : h.spaces + ' space' + (Number(h.spaces) === 1 ? '' : 's') + ' — ' + sites);
     r.classList.add('ad-settle-host');
     r.dataset.host = h.host_id;
     list.appendChild(hostDetails(h));

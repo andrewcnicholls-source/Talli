@@ -7,6 +7,7 @@
 import { ARRIVAL_ORDER, TZ, asDate, call, el, hide, make, money, show,
   state, text, toast } from './core.js';
 import { renderList } from './arrivals.js';
+import { renderAlerts } from './alerts.js';
 import { renderBoard, renderExtras, renderMoney, renderPricePicker,
   renderPrices, renderStatus, statusMeta } from './tonight.js';
 import { measureHead } from './tabs.js';
@@ -117,6 +118,7 @@ function clearNight() {
   state.tiers = [];
   state.sites = [];
   state.lost = [];
+  state.alerts = [];
   state.extras = [];
   state.summary = null;
   state.view = null;
@@ -175,6 +177,7 @@ export function loadList(quiet) {
       state.tiers = data.tiers || [];
       state.sites = data.sites || [];
       state.lost = data.lost || [];
+      state.alerts = data.alerts || [];
       pickScope();
       state.extras = data.extras || [];
       state.summary = data.summary || null;
@@ -351,6 +354,7 @@ export function renderAll() {
   renderExtras();
   renderMoney();
   renderInfo();
+  renderAlerts();
   measureHead();
 }
 
