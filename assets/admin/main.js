@@ -79,6 +79,23 @@ function init() {
   el('ad-scope').addEventListener('change', function (e) { setScope(e.target.value); });
   el('ad-tab-insights').addEventListener('click', function () { showTab('insights'); });
   el('ad-tab-sites').addEventListener('click', function () { showTab('sites'); });
+  // The ☰ menu: opens under the button, closes on a pick, a tap
+  // anywhere else, or Escape.
+  function setMenu(open) {
+    el('ad-menu').hidden = !open;
+    el('ad-menu-open').setAttribute('aria-expanded', String(open));
+  }
+  el('ad-menu-open').addEventListener('click', function (e) {
+    e.stopPropagation();
+    setMenu(el('ad-menu').hidden);
+  });
+  el('ad-menu-admin').addEventListener('click', function () { setMenu(false); showTab('admin'); });
+  document.addEventListener('click', function (e) {
+    if (!el('ad-menu').hidden && !el('ad-menu').contains(e.target)) setMenu(false);
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && !el('ad-menu').hidden) { setMenu(false); el('ad-menu-open').focus(); }
+  });
   el('ad-tab-info').addEventListener('click', function () { showTab('info'); });
   // The Locate Us card full screen (plan A4): tap it to open, tap anywhere
   // or press Escape to close.

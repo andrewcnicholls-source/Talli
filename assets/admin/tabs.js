@@ -32,16 +32,20 @@ export function measureHead() {
 /* ---------------------------------------------------------------- tabs */
 
 var TABS = { gate: 'ad-pane-gate', night: 'ad-pane-night', insights: 'ad-pane-insights',
-  sites: 'ad-pane-sites', info: 'ad-pane-info' };
+  sites: 'ad-pane-sites', admin: 'ad-pane-admin', info: 'ad-pane-info' };
 
 export function showTab(which) {
   state.tab = which;
   Object.keys(TABS).forEach(function (name) {
     var on = name === which;
     el(TABS[name]).hidden = !on;
-    el('ad-tab-' + name).classList.toggle('is-on', on);
-    el('ad-tab-' + name).setAttribute('aria-selected', String(on));
+    // Admin opens from the menu, not a tab: with it open, no tab is lit.
+    var tab = el('ad-tab-' + name);
+    if (!tab) return;
+    tab.classList.toggle('is-on', on);
+    tab.setAttribute('aria-selected', String(on));
   });
+  el('ad-menu-admin').classList.toggle('is-on', which === 'admin');
   // Arrivals and Site info work the live night (plan B2) and name it, with
   // nothing to pick. The header picker is Tonight's alone, for opening any
   // night. Insights has its own, and two pickers on one screen is one too
@@ -51,7 +55,8 @@ export function showTab(which) {
   if (which === 'gate' || which === 'info' || which === 'night') syncEvent();
   measureHead();
   if (which === 'insights') openInsights();
-  if (which === 'sites') { openSites(); openPeople(); openSettle(); }
+  if (which === 'sites') openSites();
+  if (which === 'admin') { openPeople(); openSettle(); }
   if (which === 'info') openInfo();
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
