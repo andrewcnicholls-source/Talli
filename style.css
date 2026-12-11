@@ -2706,9 +2706,12 @@ textarea.ad-input { resize: vertical; min-height: 56px; font-family: inherit; }
 body.ad-guide-open { overflow: hidden; }
 
 /* ------------------------------------------------ booking page map */
-/* Square, so the ground around Eden Park reads the same in every direction. */
-.bk-map { width: 100%; max-width: 480px; aspect-ratio: 1 / 1; height: auto;
-          border-radius: 16px; margin: 4px auto 16px; z-index: 0;
+/* As wide as the cards under it, on every screen. Square on a phone, so
+   the ground around Eden Park reads the same in every direction; on a
+   wider screen (a fold phone open, a laptop) no taller than 65% of the
+   screen, so the driveways listed under it still show (Andrew, 12 Dec). */
+.bk-map { width: 100%; aspect-ratio: 1 / 1; height: auto; max-height: 65vh;
+          border-radius: 16px; margin: 4px 0 16px; z-index: 0;
           box-shadow: 0 1px 3px rgba(0,0,0,.08), 0 4px 16px rgba(0,0,0,.06); }
 .bk-map .leaflet-div-icon, .bk-map-pin, .bk-map-venue { background: none; border: 0; }
 .bk-map-pill { position: absolute; left: 0; top: 0; transform: translate(-50%, calc(-100% - 6px));
@@ -3093,22 +3096,20 @@ body.ad-guide-open { overflow: hidden; }
 
 /* On the night (December release): "I've parked", a plate and Check in,
    then directions, help and contact. The answer replaces the form in
-   place (assets/go.js). Big targets: this is done standing at a kerb. */
+   place (assets/go.js). Big targets: this is done standing at a kerb.
+   One two-column grid throughout, so Check in, both maps, Get help and
+   Contact us are all the same width and line up (Andrew, 12 Dec). */
 .go-live { margin: 4px 0 18px; }
-.go-checkin {
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  background: var(--white);
-  padding: 16px 16px 18px;
-}
+.go-checkin { margin: 0; }
+.go-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.go-grid .btn { width: 100%; min-width: 0; }
 .go-checkin-title { font-size: 1.25rem; margin: 0 0 10px; }
 .go-label {
   display: block; font-size: 0.78rem; font-weight: 500; letter-spacing: 0.08em;
   text-transform: uppercase; color: var(--grey); margin-bottom: 6px;
 }
-.go-checkin-row { display: flex; flex-wrap: wrap; gap: 10px; }
 .go-checkin-row input {
-  flex: 1 1 160px; min-width: 0;
+  min-width: 0; width: 100%; box-sizing: border-box;
   font-family: var(--body); font-size: 1.3rem; font-weight: 500; letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--ink); background: var(--white);
@@ -3116,7 +3117,6 @@ body.ad-guide-open { overflow: hidden; }
 }
 .go-checkin-row input::placeholder { color: #B5B2AA; }
 .go-checkin-row input:focus { outline: none; border-color: var(--blue); box-shadow: 0 0 0 3px rgba(43, 76, 126, 0.12); }
-.go-checkin-row .btn { flex: 1 1 120px; }
 .go-checkin .bk-error { margin: 10px 0 0; }
 .go-answer {
   border: 1px solid var(--line); border-left: 3px solid var(--blue);
@@ -3133,10 +3133,9 @@ body.ad-guide-open { overflow: hidden; }
 .go-picks { display: grid; gap: 8px; }
 .go-picks .btn { width: 100%; justify-content: flex-start; text-align: left; }
 .go-actions { margin: 14px 0 8px; }
-.go-actions .btn { flex: 1 1 140px; font-size: 1.02rem; }
+.go-actions .btn { font-size: 1.02rem; }
+.go-actions[hidden] { display: none; }
 .go-arrive { margin: 6px 0 4px; font-weight: 500; }
-.go-apple { margin: 0; font-size: 0.9rem; }
-.go-apple a { text-decoration: underline; }
 .go-rate { margin: 8px 0 22px; }
 
 /* The sheet's check-in toggle: in or not, and the button that changes it

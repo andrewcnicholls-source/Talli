@@ -387,7 +387,10 @@ test('on a live night the sign checks in by plate, with directions, help and con
   assert.match(html, /<form[^>]* id="go-checkin"/);
   assert.match(html, /id="go-plate"/);
   assert.match(html, /I&rsquo;ve parked/);
-  assert.match(html, /id="go-google" href="https:\/\/www\.google\.com\/maps\/dir\/[^"]*"[^>]*>Directions</);
+  assert.match(html, /id="go-google" href="https:\/\/www\.google\.com\/maps\/dir\/[^"]*"[^>]*>Google Maps</);
+  // Apple Maps is a button beside it, not a line of small print under it.
+  assert.match(html, /<a class="btn btn-outline" id="go-apple" href="https:\/\/maps\.apple\.com\/[^"]*"[^>]*>Apple Maps</);
+  assert.doesNotMatch(html, /Or open in Apple Maps|Come to /);
   // Get help texts Andrew, with the site and (until one is typed) no plate.
   const help = /<a [^>]*id="go-help"[^>]*>/.exec(html)[0];
   assert.match(help, /href="sms:\+6421347028\?&amp;body=[^"]*86%20Paice%20Avenue[^"]*no%20plate/);

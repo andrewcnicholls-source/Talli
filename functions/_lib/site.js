@@ -849,7 +849,7 @@ export function renderPlace(project, place, opts) {
   // nearby" or a warden.
   const where = place.kind === 'block' && place.several
     ? `<p class="go-note">Your booking confirmation names the exact driveway. This is the area it is in, near ${esc(street)}.</p>`
-    : `<p class="go-note">Come to ${esc(street)}.</p>`;
+    : '';  // The street is the page's own heading; it is not said twice.
 
   const pictures = place.pictures.map((pic) => `    <figure class="go-pic">
       <img src="${esc(sitePictureUrl(project, pic.path))}" alt="${esc(pic.caption || 'Where to park at ' + street)}" loading="lazy">
@@ -884,19 +884,19 @@ export function renderPlace(project, place, opts) {
     <form class="go-checkin" id="go-checkin" novalidate>
       <h2 class="go-checkin-title" id="go-live-title">I&rsquo;ve parked</h2>
       <label class="go-label" for="go-plate">Number plate</label>
-      <div class="go-checkin-row">
+      <div class="go-grid go-checkin-row">
         <input type="text" id="go-plate" name="plate" maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABC123">
         <button type="submit" class="btn btn-primary" id="go-checkin-submit">Check in</button>
       </div>
       <p class="bk-error" id="go-checkin-error" role="alert" hidden></p>
     </form>
     <div class="go-answer" id="go-answer" role="status" aria-live="polite" hidden></div>
-    <div class="btn-row go-actions" id="go-actions">
-      <a class="btn btn-outline" id="go-google" href="${esc(maps.google)}" target="_blank" rel="noopener">Directions</a>
+    <div class="go-grid go-actions" id="go-actions">
+      <a class="btn btn-outline" id="go-google" href="${esc(maps.google)}" target="_blank" rel="noopener">Google Maps</a>
+      <a class="btn btn-outline" id="go-apple" href="${esc(maps.apple)}" target="_blank" rel="noopener">Apple Maps</a>
       <a class="btn btn-outline go-help" id="go-help" href="${esc(sms)}" data-talli-sms data-sms-body="${esc(helpBody(street, null))}">Get help</a>
       <a class="btn btn-outline" id="go-contact" href="/contact">Contact us</a>
     </div>${arrive}
-    <p class="go-apple"><a id="go-apple" href="${esc(maps.apple)}" target="_blank" rel="noopener">Or open in Apple Maps</a></p>
   </section>`
     : `<div class="btn-row go-maps">
     <a class="btn btn-primary" id="go-google" href="${esc(maps.google)}" target="_blank" rel="noopener">Open in Google Maps</a>
