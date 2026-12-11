@@ -392,7 +392,7 @@ test('on a live night the sign checks in by plate, with directions, help and con
   const help = /<a [^>]*id="go-help"[^>]*>/.exec(html)[0];
   assert.match(help, /href="sms:\+6421347028\?&amp;body=[^"]*86%20Paice%20Avenue[^"]*no%20plate/);
   assert.match(help, /data-talli-sms/);
-  assert.match(/<a [^>]*id="go-contact"[^>]*>/.exec(html)[0], /href="\/#contact"/);
+  assert.match(/<a [^>]*id="go-contact"[^>]*>/.exec(html)[0], /href="\/contact"/);
   assert.match(html, /Arrive from 3:30pm\. Earlier is easier\./);
   // What the browser needs to post the check-in and to book.
   assert.match(html, /data-go-slug="86paice"/);

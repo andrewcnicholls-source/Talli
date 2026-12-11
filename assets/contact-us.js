@@ -9,7 +9,7 @@
       data-talli-sms takes an optional data-sms-body, prefilled into the
       text.
 
-   2. The homepage "Send us a message" form, sent to the submit-contact
+   2. The "Send us a message" form on contact.html, sent to the submit-contact
       edge function.
 
    TalliContact.smsHref(body) is for other scripts (the confirmation page)

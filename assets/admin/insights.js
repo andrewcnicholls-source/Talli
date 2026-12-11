@@ -248,7 +248,7 @@ export function renderReviews(data) {
 
 /* ----------------------------------------------------------- messages */
 
-// What people sent from the contact form on the homepage. Each is also
+// What people sent from the form on the Contact us page. Each is also
 // emailed to bookings@ where the project has a mail key; here is where a
 // message is ticked off, and where it waits on the test project, which
 // sends no email.
