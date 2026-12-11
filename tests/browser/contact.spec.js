@@ -2,7 +2,7 @@
    Contact us (docs/plans/reviews-and-contact.md, slice 2), as a customer,
    as the person at the gate, and as Andrew see it.
 
-   Done when: a customer sends a message from the homepage and Andrew
+   Done when: a customer sends a message from the Contact us page and Andrew
    finds it on Insights and ticks it off; the "Text Andrew" link carries
    the number from TALLI.contact; and a car's sheet offers call and text
    with the plate already in the message.
@@ -21,8 +21,19 @@ test.afterAll(async () => {
   await forget(made);
 });
 
-test('a customer sends a message from the homepage, and Andrew ticks it off', async ({ page }) => {
+test('Contact us is its own page, the last tab in the nav, and off the homepage', async ({ page }) => {
   await page.goto('/');
+  await expect(page.locator('#contact-form')).toHaveCount(0);
+  const tab = page.locator('.topnav a').last();
+  await expect(tab).toHaveText('Contact us');
+  await tab.click();
+  await expect(page).toHaveURL(/\/contact(\.html)?$/);
+  await expect(page.locator('.topnav a.active')).toHaveText('Contact us');
+  await expect(page.locator('#contact-form')).toBeVisible();
+});
+
+test('a customer sends a message from the Contact us page, and Andrew ticks it off', async ({ page }) => {
+  await page.goto('/contact');
   await expect(page.locator('#contact [data-talli-sms]')).toHaveAttribute('href', /^sms:\+6421347028/);
   await expect(page.locator('#contact [data-talli-phone]')).toHaveAttribute('href', 'tel:+6421347028');
 
