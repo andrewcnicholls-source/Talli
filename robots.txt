@@ -19,4 +19,18 @@
 User-agent: *
 Allow: /
 
+# OpenAI's crawlers, named so a future rule under "*" cannot shut them
+# out by accident. OAI-SearchBot is the one that puts talli.co.nz in
+# ChatGPT search answers; GPTBot is the training crawler, allowed on
+# purpose. ChatGPT-User fetches a page when someone asks ChatGPT about
+# it. https://developers.openai.com/api/docs/bots
+User-agent: OAI-SearchBot
+Allow: /
+
+User-agent: ChatGPT-User
+Allow: /
+
+User-agent: GPTBot
+Allow: /
+
 Sitemap: https://talli.co.nz/sitemap.xml

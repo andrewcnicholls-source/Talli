@@ -78,6 +78,7 @@ export const STATIC_PAGES = [
   '/getting-here',
   '/book',
   '/eden-park',
+  '/contact',
   '/terms',
   '/privacy',
   '/host-your-driveway',
@@ -434,6 +435,7 @@ ${og.map(([k, v]) => `<meta property="${k}" content="${esc(v)}">`).join('\n')}
       <a href="/getting-here"${opts.nav === 'here' ? ' class="active"' : ''}>Getting Here</a>
       <a href="/book">Book &amp; Extras</a>
       <a href="/eden-park">Eden Park Guide</a>
+      <a href="/contact" class="nav-right">Contact us</a>
     </nav>
   </div>
 </div>
@@ -451,7 +453,7 @@ ${opts.body}
     <div>
       Book or ask a question:<br>
       <a href="mailto:bookings@talli.co.nz">bookings@talli.co.nz</a><br>
-      <a href="/#contact">Contact us, or text on the night</a>
+      <a href="/contact">Contact us, or text on the night</a>
     </div>
   </div>
 </footer>
@@ -892,7 +894,7 @@ export function renderPlace(project, place, opts) {
     <div class="btn-row go-actions" id="go-actions">
       <a class="btn btn-outline" id="go-google" href="${esc(maps.google)}" target="_blank" rel="noopener">Directions</a>
       <a class="btn btn-outline go-help" id="go-help" href="${esc(sms)}" data-talli-sms data-sms-body="${esc(helpBody(street, null))}">Get help</a>
-      <a class="btn btn-outline" id="go-contact" href="/#contact">Contact us</a>
+      <a class="btn btn-outline" id="go-contact" href="/contact">Contact us</a>
     </div>${arrive}
     <p class="go-apple"><a id="go-apple" href="${esc(maps.apple)}" target="_blank" rel="noopener">Or open in Apple Maps</a></p>
   </section>`

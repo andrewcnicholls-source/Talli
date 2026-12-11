@@ -95,6 +95,8 @@ a:focus-visible, button:focus-visible {
 }
 .topnav a { opacity: 0.62; padding-bottom: 3px; border-bottom: 1px solid transparent; }
 .topnav a:hover, .topnav a.active { opacity: 1; border-bottom-color: var(--blue); }
+/* Contact us sits apart, at the right-hand end of the nav. */
+.topnav a.nav-right { margin-left: 18px; }
 
 @media (max-width: 480px) {
   .topbar-inner { flex-wrap: wrap; gap: 12px; }
@@ -3182,6 +3184,8 @@ body.ad-guide-open { overflow: hidden; }
 
 /* ---------- Contact us (homepage, docs/plans/reviews-and-contact.md) ---------- */
 .contact { border-top: 1px solid var(--line); padding-top: 40px; }
+/* On its own page (contact.html) it is the first thing, not a divider. */
+.contact.contact-page { border-top: 0; padding-top: 56px; }
 .contact-ways { display: grid; gap: 16px; margin: 18px 0 32px; }
 @media (min-width: 720px) { .contact-ways { grid-template-columns: 1fr 1fr; } }
 .contact-way {

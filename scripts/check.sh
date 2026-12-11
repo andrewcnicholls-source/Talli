@@ -798,6 +798,45 @@ else:
     else:
         bad(f'robots.txt does not name {SITE}/sitemap.xml')
 
+    # ChatGPT search reads the site as OAI-SearchBot. A Disallow in its
+    # own group, or in "*" with no group of its own, takes talli.co.nz
+    # out of ChatGPT's answers.
+    groups, cur, fresh = {}, [], True
+    for l in live:
+        k, _, v = l.partition(':')
+        k, v = k.strip().lower(), v.strip()
+        if k == 'user-agent':
+            if not fresh: cur = []
+            cur.append(v.lower()); fresh = True
+            groups.setdefault(v.lower(), [])
+        else:
+            fresh = False
+            for ua in cur: groups[ua].append((k, v))
+    rules = groups.get('oai-searchbot', groups.get('*', []))
+    if any(k == 'disallow' and v == '/' for k, v in rules):
+        bad('robots.txt blocks OAI-SearchBot — talli.co.nz would drop out of ChatGPT search')
+    else:
+        ok('robots.txt lets OAI-SearchBot read the site')
+
+# --- business details on the home page ------------------------------
+import json as _json
+home = open('index.html', encoding='utf-8').read() if os.path.exists('index.html') else ''
+blocks = re.findall(r'<script type="application/ld\+json">(.*?)</script>', home, re.S)
+if not blocks:
+    bad('index.html has no structured business details (application/ld+json)')
+else:
+    try:
+        data = [_json.loads(b) for b in blocks]
+        biz = [d for d in data if 'LocalBusiness' in (d.get('@type') if isinstance(d.get('@type'), list) else [d.get('@type')])]
+        if not biz:
+            bad('index.html structured data names no LocalBusiness')
+        elif biz[0].get('url', '').rstrip('/') != SITE:
+            bad(f"index.html structured data names the site {biz[0].get('url')}, not {SITE}")
+        else:
+            ok('index.html carries valid LocalBusiness structured data for the live site')
+    except ValueError as e:
+        bad(f'index.html structured data is not valid JSON: {e}')
+
 # --- which pages are meant to be indexed ----------------------------
 # A page is indexable unless it says otherwise. Same default-to-safe
 # posture as everywhere else here.
