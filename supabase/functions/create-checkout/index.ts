@@ -195,6 +195,13 @@ const json = (body: unknown, status = 200) =>
 // Said when extras were asked for and no site that sells them has room.
 // The sites are named from the database, so a change on the Sites page is
 // what the customer reads.
+// The area a driveway is in, so a refusal for one driveway can still name
+// the sites nearby that do sell extras. '' when it cannot be read.
+async function blockOf(propertyId: string): Promise<string> {
+  const { data } = await db.from('property').select('block_id').eq('id', propertyId).maybeSingle()
+  return data?.block_id ? String(data.block_id) : ''
+}
+
 async function extrasFullMessage(blockId: string): Promise<string> {
   let names: string[] = []
   if (blockId) {
@@ -295,9 +302,10 @@ serve('create-checkout', async (req) => {
   }
 
   const eventId = String(body.event_id ?? '')
-  // A booking is made for a block — "70 Gribblehurst or within 100m" — and
-  // the database picks the driveway. property_id is still accepted, for a
-  // page that predates blocks.
+  // The booking page sends property_id: the customer picks the exact
+  // driveway on the map and is promised that address (Andrew, 11 Dec).
+  // block_id is still accepted, for a link or page that names an area: the
+  // database then picks the driveway within it.
   const blockId = String(body.block_id ?? '')
   let propertyId = String(body.property_id ?? '')
   const tierCode = String(body.tier_code ?? '')
@@ -305,7 +313,7 @@ serve('create-checkout', async (req) => {
 
   if (!eventId || (!propertyId && !blockId) || !tierCode || !email) {
     return json(
-      { error: 'event_id, block_id, tier_code and email are all required' },
+      { error: 'event_id, property_id (or block_id), tier_code and email are all required' },
       400,
     )
   }
@@ -453,7 +461,7 @@ serve('create-checkout', async (req) => {
       log.error('add_booking_addons failed', { booking: bookingId, err: addonErr })
       await abandon()
       if ((addonErr.message ?? '').startsWith('EXTRAS_NOT_HERE')) {
-        return json({ error: await extrasFullMessage(blockId), code: 'EXTRAS_NOT_HERE' }, 409)
+        return json({ error: await extrasFullMessage(blockId || await blockOf(propertyId)), code: 'EXTRAS_NOT_HERE' }, 409)
       }
       return json({ error: 'We could not add those extras. Try again without them.' }, 400)
     }

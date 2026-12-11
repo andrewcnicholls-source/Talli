@@ -497,7 +497,6 @@ footer a { color: var(--blue); }
 .bk-area-types .bk-card { padding-left: 72px; }
 .bk-area-types .bk-radio { left: 42px; }
 /* Said once the area is open, under its types: what booking it means. */
-.bk-area-note { background: var(--white); padding: 10px 18px 14px 72px; margin: 0; }
 
 .bk-card {
   position: relative;
@@ -567,6 +566,9 @@ footer a { color: var(--blue); }
   flex: none;
 }
 
+/* A card's title with its "3 left" tag beside it, in one row. */
+.bk-title-row { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.bk-title-row .bk-fact { line-height: 1.4; }
 .bk-tier-facts {
   display: flex;
   flex-wrap: wrap;
@@ -2681,6 +2683,14 @@ body.ad-guide-open { overflow: hidden; }
 .bk-area-type:has(.bk-radio:checked) .bk-radio:checked { border-color: var(--chosen); }
 .bk-map-pin.is-full .bk-map-pill { background: #9a9a9a; cursor: default; }
 .bk-map-pin.is-full .bk-map-pill::after { border-top-color: #9a9a9a; }
+/* A bubble: driveways whose pills would overlap at this zoom, drawn as one
+   with how many there are. It always zooms in, sold out or not. */
+.bk-map-pin.is-bubble .bk-map-pill { cursor: pointer; padding-left: 5px; }
+.bk-map-count { display: inline-block; min-width: 20px; height: 20px; margin-right: 6px;
+  padding: 0 5px; border-radius: 999px; background: #fff; color: var(--blue);
+  font-size: 12px; line-height: 20px; text-align: center; vertical-align: middle; }
+.bk-map-pin.is-full .bk-map-count { color: #6f6f6f; }
+.bk-map-pin.is-chosen .bk-map-count { color: var(--chosen); }
 .bk-map-venue { display: flex; align-items: center; gap: 6px; white-space: nowrap; pointer-events: none; }
 .bk-map-venue-dot { width: 28px; height: 28px; border-radius: 50%; background: #2e7d4f;
   border: 3px solid #fff; box-shadow: 0 2px 6px rgba(0,0,0,.25); }

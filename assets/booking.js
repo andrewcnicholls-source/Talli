@@ -36,11 +36,11 @@
 
   var state = {
     event: null,
-    rows: [],        // v_block_tier_availability for the chosen night
+    rows: [],        // v_site_tier_availability for the chosen night: one per driveway and type
     pins: [],        // v_event_site_map for the chosen night
     type: null,      // the type chip that is on: 'standard', 'priority', …, or 'all'
-    open: null,      // under 'all': the block_id whose card is open at its types
-    block: null,     // the block row chosen, for the type that is on
+    open: null,      // under 'all': the driveway (property id) whose card is open at its types
+    site: null,      // the driveway row chosen, for the type that is on
     tier: null,      // that same row, once chosen: what is being bought
     extras: [],      // the catalogue, as the database has it
     picked: {},      // code -> quantity
@@ -470,7 +470,7 @@
     var sameNight = state.event && state.event.id === ev.id;
     state.event = ev;
     state.tier = null;
-    state.block = null;
+    state.site = null;
     state.open = null;
     state.shown = null;
     if (!sameNight) state.rows = [];
@@ -495,8 +495,11 @@
     loadMap(eventId);
 
     read(
-      '/v_block_tier_availability?event_id=eq.' + encodeURIComponent(eventId) +
-      '&order=block_sort.asc,sort_order.asc'
+      // One row per driveway and type: a customer books the driveway
+      // (Andrew, 11 Dec), not "this address or within 100m".
+      '/v_site_tier_availability?event_id=eq.' + encodeURIComponent(eventId) +
+      '&select=*,site_id:property_id' +
+      '&order=block_sort.asc,is_anchor.desc,site_name.asc,sort_order.asc'
     )
       .then(function (rows) {
         // A slow answer for a night they have since moved off is dropped.
@@ -525,7 +528,7 @@
         renderTypes(types);
         // 86 Pace is selected to begin with, so the map is never a blank
         // prompt; tapping another area on the map moves the selection.
-        if (state.open == null) state.open = wantedBlockId(rowsOfType()) || defaultBlockId(rowsOfType());
+        if (state.open == null) state.open = wantedSiteId(rowsOfType()) || defaultSiteId(rowsOfType());
         renderBlocks();
       })
       .catch(function (err) {
@@ -564,46 +567,52 @@
     if (state.type !== ALL) {
       return state.rows.filter(function (r) { return r.code === state.type; });
     }
-    var byBlock = {};
+    var bySite = {};
     var order = [];
     state.rows.forEach(function (r) {
-      var best = byBlock[r.block_id];
-      if (!best) { byBlock[r.block_id] = r; order.push(r.block_id); return; }
+      var best = bySite[r.site_id];
+      if (!best) { bySite[r.site_id] = r; order.push(r.site_id); return; }
       var open = r.spots_left > 0;
       var bestOpen = best.spots_left > 0;
       if ((open && !bestOpen) || (open === bestOpen && r.price_cents < best.price_cents)) {
-        byBlock[r.block_id] = r;
+        bySite[r.site_id] = r;
       }
     });
-    return order.map(function (id) { return byBlock[id]; });
+    return order.map(function (id) { return bySite[id]; });
   }
 
-  function blockRows(blockId) {
-    return state.rows.filter(function (r) { return r.block_id === blockId; });
+  function siteRows(siteId) {
+    return state.rows.filter(function (r) { return r.site_id === siteId; });
   }
 
   // The area a visitor starts on: 86 Paice Ave, Talli's own driveway. Matched
   // on the address, so it follows the data. Anywhere else they tap on the
   // map, and that is the one that is open instead.
-  function defaultBlockId(rows) {
-    var home = rows.filter(function (r) { return /^\s*86\s+pai?ce\b/i.test(r.anchor_address || ''); })[0];
-    return home ? home.block_id : null;
+  function defaultSiteId(rows) {
+    var home = rows.filter(function (r) { return /^\s*86\s+pai?ce\b/i.test(r.address || ''); })[0];
+    return home ? home.site_id : null;
   }
 
-  // ?night=<id>&block=<id>, from a sign's "Book this space now" (/go/<slug>):
-  // that area starts open instead, on that night, if the night sells it.
-  function wantedBlockId(rows) {
-    var id = param('block');
-    if (!id || !UUID.test(id) || !state.event || state.event.id !== param('night')) return null;
-    return rows.some(function (r) { return r.block_id === id; }) ? id : null;
+  // ?night=<id>&site=<id>, or &block=<id> from a sign's "Book this space
+  // now" (/go/<slug>): that driveway starts open instead, on that night, if
+  // the night sells it. A block names its anchor, or else its first driveway.
+  function wantedSiteId(rows) {
+    if (!state.event || state.event.id !== param('night')) return null;
+    var site = param('site');
+    if (site && UUID.test(site) && rows.some(function (r) { return r.site_id === site; })) return site;
+    var block = param('block');
+    if (!block || !UUID.test(block)) return null;
+    var inBlock = rows.filter(function (r) { return r.block_id === block; });
+    var pick = inBlock.filter(function (r) { return r.is_anchor; })[0] || inBlock[0];
+    return pick ? pick.site_id : null;
   }
 
   // Every type one area sells tonight, in the chips' order.
-  function rowsOfArea(blockId) {
+  function rowsOfArea(siteId) {
     var rank = {};
     typesIn(state.rows).forEach(function (t, i) { rank[t.code] = i; });
     return state.rows
-      .filter(function (r) { return r.block_id === blockId; })
+      .filter(function (r) { return r.site_id === siteId; })
       .sort(function (a, b) { return rank[a.code] - rank[b.code]; });
   }
 
@@ -659,12 +668,12 @@
   function chooseType(code) {
     if (code === state.type) return;
     state.type = code;
-    state.open = defaultBlockId(rowsOfType());
+    state.open = defaultSiteId(rowsOfType());
     state.shown = null;
     // A block chosen for another type is no longer the thing being bought.
     if (state.tier) {
       state.tier = null;
-      state.block = null;
+      state.site = null;
       el('bk-details').hidden = true;
       el('bk-extras-step').hidden = true;
     }
@@ -704,12 +713,11 @@
     state.pins = [];
     mapShown(false);
     if (!box) return;
-    // The pins are also how many driveways each area has, which decides
-    // whether the area note is said, so they are read even with no map
-    // library to draw them on.
+    // Read even with no map library to draw them on: without a map every
+    // driveway is listed below instead.
     var canDraw = !!(window.L || CFG.googleMapsKey);
     read('/v_event_site_map?event_id=eq.' + encodeURIComponent(eventId) +
-         '&select=block_id,block_name,lat,lng,is_anchor')
+         '&select=site_id:property_id,site_name,block_id,lat,lng,is_anchor')
       .then(function (pins) {
         if (!state.event || state.event.id !== eventId) return;
         state.pins = (pins || []).filter(function (p) { return p.lat != null && p.lng != null; });
@@ -823,29 +831,18 @@
           { featureType: 'transit.station', stylers: [{ visibility: 'simplified' }] },
         ],
       });
+      // Which pills sit on top of each other depends on the zoom, so the
+      // bubbles are worked out again whenever it changes.
+      gmap.addListener('zoom_changed', paintGoogleMap);
     }
-    gOverlays.forEach(function (o) { o.setMap(null); });
-    gOverlays = [];
-
-    var m = mapModel(pins);
-    var add = function (o) { o.setMap(gmap); gOverlays.push(o); };
-
-    add(htmlOverlay(EDEN_PARK, 'bk-map-venue bk-map-venue-g',
-      '<span class="bk-map-venue-dot" aria-hidden="true"></span>' +
-      '<span class="bk-map-venue-name">Eden Park</span>'));
-    m.areas.forEach(function (a) {
-      a.houses.forEach(function (h) {
-        if (h === a.at) return;
-        add(htmlOverlay(h, 'bk-map-dot' + (a.full ? ' is-full' : ''), ''));
-      });
-      add(htmlOverlay(a.at,
-        'bk-map-pin' + (a.full ? ' is-full' : '') + (a.chosen ? ' is-chosen' : ''),
-        '<span class="bk-map-pill" title="' + escapeHtml(a.title) + '">' + escapeHtml(a.label) + '</span>',
-        function () { pickArea(a.block_id); }));
-    });
-
+    paintGoogleMap();
+    // Framed once per night. Picking a driveway redraws the pills but
+    // leaves the map where the customer zoomed it. A frame worked out while
+    // the box had no size (the step not yet shown) does not count.
+    if (fittedPins === pins) return;
+    if (box.clientWidth > 0) fittedPins = pins;
     var bounds = new g.LatLngBounds();
-    m.framed.forEach(function (pt) { bounds.extend({ lat: pt[0], lng: pt[1] }); });
+    mapModel(pins).framed.forEach(function (pt) { bounds.extend({ lat: pt[0], lng: pt[1] }); });
     gmap.fitBounds(bounds, { top: 52, left: 40, right: 40, bottom: 24 });
     g.event.addListenerOnce(gmap, 'idle', function () {
       if (gmap.getZoom() > 16) gmap.setZoom(16);
@@ -853,61 +850,184 @@
     });
   }
 
-  // What both maps draw: one pill per area at its anchor house, the other
-  // houses as dots, and a frame centred on Eden Park (every point mirrored
-  // through the stadium, so there is as much ground above it as below).
-  // Each pill is the block's price for the type chip that is on, so the
-  // map and the cards below it always say the same thing. A block that
-  // does not sell that type is drawn as full.
-  function mapModel(pins) {
-    var byBlock = {};
-    var order = [];
-    var framed = [EDEN_PARK];
-    var offer = {};
-    rowsOfType().forEach(function (r) { offer[r.block_id] = r; });
-    // A block with nothing to show for this type is not drawn either.
-    pins = pins.filter(function (p) { return !!offer[p.block_id]; });
-    pins.forEach(function (p) {
-      var a = byBlock[p.block_id];
-      if (!a) {
-        a = byBlock[p.block_id] = {
-          block_id: p.block_id, block_name: p.block_name, at: null, houses: [],
-        };
-        order.push(a);
+  function paintGoogleMap() {
+    if (!gmap) return;
+    gOverlays.forEach(function (o) { o.setMap(null); });
+    gOverlays = [];
+    var add = function (o) { o.setMap(gmap); gOverlays.push(o); };
+
+    add(htmlOverlay(EDEN_PARK, 'bk-map-venue bk-map-venue-g',
+      '<span class="bk-map-venue-dot" aria-hidden="true"></span>' +
+      '<span class="bk-map-venue-name">Eden Park</span>'));
+    var zoom = gmap.getZoom();
+    bubbles(mapModel(state.pins).areas, zoom == null ? 15 : zoom).forEach(function (b) {
+      if (b.areas.length > 1) {
+        b.areas.forEach(function (a) {
+          add(htmlOverlay(a.at, 'bk-map-dot' + (a.full ? ' is-full' : ''), ''));
+        });
       }
-      var at = [Number(p.lat), Number(p.lng)];
-      framed.push(at, [2 * EDEN_PARK[0] - at[0], 2 * EDEN_PARK[1] - at[1]]);
-      if (p.is_anchor || !a.at) a.at = at;
-      a.houses.push(at);
+      add(htmlOverlay(b.at, pillClass(b),
+        '<span class="bk-map-pill" title="' + escapeHtml(b.title) + '"' + sitesAttr(b) + '>' + pillHtml(b) + '</span>',
+        function () { tapBubble(b); }));
     });
-    order.forEach(function (a) {
-      var r = offer[a.block_id];
-      a.full = !r || r.spots_left <= 0;
-      // Something to sell: space online, or a walk-up on the night. The
-      // same test that decides which rows the page keeps at all.
-      a.sellable = !!r && (r.spots_left > 0 || !!r.walk_ups_on_the_night);
-      a.chosen = !!(state.block && state.block.block_id === a.block_id);
-      a.label = a.full ? (r && r.walk_ups_on_the_night ? 'Walk-up' : 'Full')
-                       : (state.type === ALL
-                          ? plus(r.price_cents, dearerOnSale(blockRows(a.block_id), r.price_cents))
-                          : money(r.price_cents));
-      a.title = a.block_name + (a.full
-        ? (r && r.walk_ups_on_the_night ? ' — sold out online, walk-up spaces on the night'
-                                        : ' — sold out online')
-        : ' — ' + a.label);
-    });
-    return { areas: order, framed: framed };
   }
 
-  // The areas nearest to one, for a tap that landed beside the house meant.
-  // Great-circle distance between anchors, nearest first, at most n, and
-  // never the area itself nor one with nothing to sell (full, no walk-ups).
-  // An area with no position cannot be placed, so it is left out too.
-  function nearestAreas(blockId, areas, n) {
-    var from = areas.filter(function (a) { return a.block_id === blockId; })[0];
+  // The map is framed for a night's pins once, while it has a size; this
+  // says which pins.
+  var fittedPins = null;
+
+  // What both maps draw: one price pill per driveway on sale for the type
+  // chip that is on, at the house itself, and a frame centred on Eden Park
+  // (every point mirrored through the stadium, so there is as much ground
+  // above it as below). Each pill is that driveway's price, so the map and
+  // the cards below it always say the same thing.
+  function mapModel(pins) {
+    var framed = [EDEN_PARK];
+    // A driveway with nothing to show for this type is not drawn; one with
+    // no map position of its own is drawn where its area's other driveways
+    // are, so it shares their bubble and is listed when that is tapped.
+    var areas = rowsOfType().map(function (r) {
+      var at = placeOf(r, pins);
+      if (!at) return null;
+      framed.push(at, [2 * EDEN_PARK[0] - at[0], 2 * EDEN_PARK[1] - at[1]]);
+      var a = { site_id: r.site_id, site_name: r.site_name, at: at };
+      a.full = r.spots_left <= 0;
+      // Something to sell: space online, or a walk-up on the night. The
+      // same test that decides which rows the page keeps at all.
+      a.sellable = r.spots_left > 0 || !!r.walk_ups_on_the_night;
+      a.walkUps = !!r.walk_ups_on_the_night;
+      a.chosen = !!(state.site && state.site.site_id === a.site_id);
+      a.cents = r.price_cents;
+      a.dearer = state.type === ALL && dearerOnSale(siteRows(a.site_id), r.price_cents);
+      a.label = a.full ? (a.walkUps ? 'Walk-up' : 'Full') : plus(r.price_cents, a.dearer);
+      a.title = a.site_name + (a.full
+        ? (a.walkUps ? ' — sold out online, walk-up spaces on the night' : ' — sold out online')
+        : ' — ' + a.label);
+      return a;
+    }).filter(Boolean);
+    return { areas: areas, framed: framed };
+  }
+
+  // Where a driveway goes on the map: its own position, or else its area's
+  // anchor's (or any other driveway's in its area). Null when neither.
+  function placeOf(r, pins) {
+    var own = pins.filter(function (p) { return p.site_id === r.site_id; })[0];
+    var near = own || pins.filter(function (p) { return p.block_id === r.block_id && p.is_anchor; })[0] ||
+      pins.filter(function (p) { return p.block_id === r.block_id; })[0];
+    return near ? [Number(near.lat), Number(near.lng)] : null;
+  }
+
+  // Pills that would overlap at this zoom become one bubble: how many
+  // driveways, and the cheapest price among them ("3 · $30+"). Worked out
+  // in screen pixels from the zoom alone, so both maps agree. A bubble of
+  // one is just that driveway's pill.
+  var PILL_W = 60;
+  var PILL_H = 30;
+
+  function screenPx(at, zoom) {
+    var size = 256 * Math.pow(2, zoom);
+    var sin = Math.sin(at[0] * Math.PI / 180);
+    return {
+      x: (at[1] + 180) / 360 * size,
+      y: (0.5 - Math.log((1 + sin) / (1 - sin)) / (4 * Math.PI)) * size,
+    };
+  }
+
+  function bubbles(areas, zoom) {
+    var out = [];
+    areas.forEach(function (a) {
+      var px = screenPx(a.at, zoom);
+      var b = out.filter(function (o) {
+        return Math.abs(o.x - px.x) < PILL_W && Math.abs(o.y - px.y) < PILL_H;
+      })[0];
+      if (b) { b.areas.push(a); return; }
+      out.push({ x: px.x, y: px.y, areas: [a] });
+    });
+    return out.map(function (b) {
+      if (b.areas.length === 1) {
+        var a = b.areas[0];
+        return { areas: b.areas, at: a.at, full: a.full, chosen: a.chosen, label: a.label, title: a.title };
+      }
+      var lat = 0;
+      var lng = 0;
+      b.areas.forEach(function (x) { lat += x.at[0]; lng += x.at[1]; });
+      var open = b.areas.filter(function (x) { return !x.full; });
+      var from = open.length ? Math.min.apply(null, open.map(function (x) { return x.cents; })) : null;
+      var dearer = open.some(function (x) { return x.cents > from || x.dearer; });
+      var n = b.areas.length;
+      return {
+        areas: b.areas,
+        at: [lat / n, lng / n],
+        full: from == null,
+        chosen: b.areas.some(function (x) { return x.chosen; }),
+        count: n,
+        label: from == null ? (b.areas.some(function (x) { return x.walkUps; }) ? 'Walk-up' : 'Full')
+                            : plus(from, dearer),
+        title: n + ' driveways here' + (from == null ? ', sold out online' : ', from ' + money(from)) +
+               ' — tap to see them all',
+      };
+    });
+  }
+
+  function pillClass(b) {
+    return 'bk-map-pin' + (b.count ? ' is-bubble' : '') + (b.full ? ' is-full' : '') +
+      (b.chosen ? ' is-chosen' : '');
+  }
+
+  // Which driveways a pill or bubble stands for, so a test can find it.
+  function sitesAttr(b) {
+    return ' data-sites="' + escapeHtml(b.areas.map(function (a) { return a.site_id; }).join(',')) + '"';
+  }
+
+  function pillHtml(b) {
+    return (b.count ? '<span class="bk-map-count">' + b.count + '</span>' : '') + escapeHtml(b.label);
+  }
+
+  // A pill picks its driveway. A bubble zooms in until its driveways come
+  // apart, and lists every one of them below the map to choose from: two
+  // driveways at the same address never come apart, however close.
+  function tapBubble(b) {
+    if (b.areas.length === 1) { pickArea(b.areas[0].site_id); return; }
+    var ids = b.areas.slice().sort(function (x, y) {
+      if (x.full !== y.full) return x.full ? 1 : -1;
+      return x.cents - y.cents;
+    }).map(function (a) { return a.site_id; });
+    state.shown = ids;
+    state.open = null;
+    if (state.tier && ids.indexOf(state.tier.site_id) === -1) {
+      state.tier = null;
+      state.site = null;
+      el('bk-details').hidden = true;
+      el('bk-extras-step').hidden = true;
+    }
+    renderBlocks();
+    zoomTo(b.areas.map(function (a) { return a.at; }));
+    var cards = el('bk-blocks');
+    if (cards && cards.scrollIntoView) land(cards);
+  }
+
+  function zoomTo(points) {
+    if (mapKind === 'google' && gmap) {
+      var g = window.google.maps;
+      var bounds = new g.LatLngBounds();
+      points.forEach(function (pt) { bounds.extend({ lat: pt[0], lng: pt[1] }); });
+      gmap.fitBounds(bounds, 60);
+      g.event.addListenerOnce(gmap, 'idle', function () {
+        if (gmap.getZoom() > 18) gmap.setZoom(18);
+      });
+      return;
+    }
+    if (map) map.fitBounds(window.L.latLngBounds(points), { padding: [60, 60], maxZoom: 18 });
+  }
+
+  // The driveways nearest to one, for a tap that landed beside the house
+  // meant. Great-circle distance, nearest first, at most n, and never the
+  // driveway itself nor one with nothing to sell (full, no walk-ups).
+  function nearestAreas(siteId, areas, n) {
+    var from = areas.filter(function (a) { return a.site_id === siteId; })[0];
     if (!from || !from.at) return [];
     return areas
-      .filter(function (a) { return a.block_id !== blockId && a.at && a.sellable; })
+      .filter(function (a) { return a.site_id !== siteId && a.at && a.sellable; })
       .map(function (a) { return { area: a, metres: metresBetween(from.at, a.at) }; })
       .sort(function (x, y) { return x.metres - y.metres; })
       .slice(0, n == null ? 3 : n)
@@ -923,19 +1043,19 @@
     return 2 * 6371000 * Math.asin(Math.min(1, Math.sqrt(h)));
   }
 
-  // A tap on an area on the map. The cards below show that area first and
-  // then the three nearest others, so a tap on the wrong house still finds
-  // the right one. Under "All" it opens that area's card at its types:
-  // which type is still the customer's to choose. Under one type it
-  // chooses the area, if it has that type left; a sold-out area just shows
-  // its card, which says whether there are walk-ups.
-  function pickArea(blockId) {
-    var r = rowsOfType().filter(function (x) { return x.block_id === blockId; })[0];
+  // A tap on one driveway's pill. The cards below show that driveway first
+  // and then the three nearest others, so a tap on the wrong house still
+  // finds the right one. Under "All" it opens that driveway's card at its
+  // types: which type is still the customer's to choose. Under one type it
+  // chooses the driveway, if it has that type left; a sold-out one just
+  // shows its card, which says whether there are walk-ups.
+  function pickArea(siteId) {
+    var r = rowsOfType().filter(function (x) { return x.site_id === siteId; })[0];
     if (!r) return;
-    state.shown = [blockId].concat(
-      nearestAreas(blockId, mapModel(state.pins).areas, 3).map(function (a) { return a.block_id; }));
-    if (state.type === ALL) { openArea(blockId, true); return; }
-    state.open = blockId;
+    state.shown = [siteId].concat(
+      nearestAreas(siteId, mapModel(state.pins).areas, 3).map(function (a) { return a.site_id; }));
+    if (state.type === ALL) { openArea(siteId, true); return; }
+    state.open = siteId;
     if (r.spots_left > 0) chooseBlock(r);
     renderBlocks();
   }
@@ -954,11 +1074,26 @@
         attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> ' +
           'contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
       }).addTo(map);
+      map.on('zoomend', paintOsmMap);
     }
+    // Leaflet measures the box when it is drawn; the step may have only just
+    // been un-hidden, so measure again before fitting.
+    map.invalidateSize();
+    if (fittedPins !== pins) {
+      if (box.clientWidth > 0) fittedPins = pins;
+      map.fitBounds(window.L.latLngBounds(mapModel(pins).framed), {
+        paddingTopLeft: [40, 52], paddingBottomRight: [40, 24], maxZoom: 16,
+      });
+      if (map.getZoom() < 14) map.setView(EDEN_PARK, 14);
+    }
+    paintOsmMap();
+  }
+
+  function paintOsmMap() {
+    // Nothing can be placed until the map has a view (Leaflet throws).
+    if (!map || !window.L || !map._loaded) return;
     if (mapLayer) mapLayer.remove();
     mapLayer = window.L.layerGroup().addTo(map);
-
-    var m = mapModel(pins);
 
     // Eden Park: a badge, not a pin. It is the thing everyone is walking to.
     window.L.marker(EDEN_PARK, {
@@ -973,34 +1108,27 @@
       interactive: false,
     }).addTo(mapLayer);
 
-    m.areas.forEach(function (a) {
-      a.houses.forEach(function (h) {
-        if (h === a.at) return;
-        window.L.circleMarker(h, {
-          radius: 5, color: '#fff', weight: 2,
-          fillColor: a.full ? '#9a9a9a' : '#2B4C7E', fillOpacity: 1, interactive: false,
-        }).addTo(mapLayer);
-      });
-      var marker = window.L.marker(a.at, {
+    bubbles(mapModel(state.pins).areas, map.getZoom()).forEach(function (b) {
+      if (b.areas.length > 1) {
+        b.areas.forEach(function (a) {
+          window.L.circleMarker(a.at, {
+            radius: 5, color: '#fff', weight: 2,
+            fillColor: a.full ? '#9a9a9a' : '#2B4C7E', fillOpacity: 1, interactive: false,
+          }).addTo(mapLayer);
+        });
+      }
+      var marker = window.L.marker(b.at, {
         icon: window.L.divIcon({
-          className: 'bk-map-pin' + (a.full ? ' is-full' : '') + (a.chosen ? ' is-chosen' : ''),
-          html: '<span class="bk-map-pill">' + escapeHtml(a.label) + '</span>',
+          className: pillClass(b),
+          html: '<span class="bk-map-pill"' + sitesAttr(b) + '>' + pillHtml(b) + '</span>',
           iconSize: [0, 0],
           iconAnchor: [0, 0],
         }),
-        title: a.title,
+        title: b.title,
         riseOnHover: true,
       }).addTo(mapLayer);
-      marker.on('click', function () { pickArea(a.block_id); });
+      marker.on('click', function () { tapBubble(b); });
     });
-
-    // Leaflet measures the box when it is drawn; the step may have only just
-    // been un-hidden, so measure again before fitting.
-    map.invalidateSize();
-    map.fitBounds(window.L.latLngBounds(m.framed), {
-      paddingTopLeft: [40, 52], paddingBottomRight: [40, 24], maxZoom: 16,
-    });
-    if (map.getZoom() < 14) map.setView(EDEN_PARK, 14);
   }
 
   function escapeHtml(s) {
@@ -1012,11 +1140,17 @@
   /* ------------------------------------------------ step 2a: the block */
 
   function whereToCome(row) {
-    if (row && row.anchor_address) return shortAddress(row.anchor_address);
+    if (row && row.address) return shortAddress(row.address);
     return 'one of our parking addresses';
   }
 
   function shortAddress(a) { return String(a || '').split(',')[0]; }
+
+  // A driveway's street address under its name, unless the name already is it.
+  function siteAddress(r) {
+    var a = shortAddress(r.address);
+    return a && a.toLowerCase() !== String(r.site_name || '').trim().toLowerCase() ? a : '';
+  }
 
   // One card per block that sells the type chip that is on: its price,
   // "<anchor> or within 100m", and what is left. Blocks that do not sell
@@ -1034,90 +1168,76 @@
     // With the map on the page, only the area picked on it is shown here,
     // and after a tap on a pill the nearest few beside it, in that order.
     if (state.mapReady && rows.length > 1) {
-      var picked = rows.filter(function (r) { return r.block_id === state.open; });
+      var picked = rows.filter(function (r) { return r.site_id === state.open; });
       if (state.shown) {
-        var byBlock = {};
-        rows.forEach(function (r) { byBlock[r.block_id] = r; });
-        var near = state.shown.map(function (id) { return byBlock[id]; })
+        var bySite = {};
+        rows.forEach(function (r) { bySite[r.site_id] = r; });
+        var near = state.shown.map(function (id) { return bySite[id]; })
           .filter(function (r) { return !!r; });
         if (near.length) picked = near;
       }
+      // A driveway that cannot be put on the map at all is never left
+      // unbookable: it is listed below whatever was picked.
+      var unplaced = rows.filter(function (r) {
+        return !placeOf(r, state.pins) && picked.indexOf(r) === -1;
+      });
       if (!picked.length) {
         box.appendChild(make('p', 'bk-card-meta bk-blocks-lead bk-map-prompt',
-          'Tap an area on the map to choose where to park.'));
-        if (state.pins.length) drawMap(el('bk-map'), state.pins);
-        return;
+          'Tap a price on the map to choose where to park.'));
+        if (!unplaced.length) {
+          if (state.pins.length) drawMap(el('bk-map'), state.pins);
+          return;
+        }
       }
-      rows = picked;
+      rows = picked.concat(unplaced);
     }
 
     if (rows.length > 1) {
       box.appendChild(make('p', 'bk-card-meta bk-blocks-lead', 'Pick where you\u2019d like to park.'));
     }
 
-    // What booking an area means is said under that area, and only for an
-    // area with more than one driveway on sale: nobody is stationed at a
-    // single-driveway site, and its confirmation names the exact driveway.
-    // Each card is judged by its own block, never by its neighbours.
     rows.forEach(function (r) {
-      var several = sitesInBlock(r.block_id) > 1;
       if (state.type === ALL) {
         box.appendChild(areaCard(r));
-        // Under "All" the note belongs to the area that is open.
-        if (several && r.block_id === state.open) box.appendChild(areaNote());
         return;
       }
       box.appendChild(blockCard(r));
       if (r.spots_left <= 0) box.appendChild(soldOutNote(r));
-      if (several) box.appendChild(areaNote());
     });
     if (state.pins.length) drawMap(el('bk-map'), state.pins);
-  }
-
-  // Driveways on sale online in a block tonight, as the map has them. With
-  // no map data the answer is 0, so no promise is made that cannot be kept.
-  function sitesInBlock(blockId) {
-    return state.pins.filter(function (p) { return p.block_id === blockId; }).length;
-  }
-
-  function areaNote() {
-    return make('p', 'bk-card-meta bk-area-note',
-      'You\u2019re booked for this address or a driveway within 100m \u2014 ' +
-      'a Talli warden will show you in.');
   }
 
   // Under "All": one card per area at "from $X", which opens in place to
   // the types that area sells, each with its own price. Choosing one of
   // those is choosing the block, exactly as a card under a type chip is.
   function areaCard(summary) {
-    var blockId = summary.block_id;
-    var open = state.open === blockId;
+    var siteId = summary.site_id;
+    var open = state.open === siteId;
     var wrap = make('div', 'bk-area' + (open ? ' is-open' : ''));
-    wrap.setAttribute('data-block-id', blockId);
+    wrap.setAttribute('data-site-id', siteId);
 
     var soldOut = summary.spots_left <= 0;
     var head = make('button', 'bk-card bk-card-area' + (soldOut ? ' is-soldout' : ''));
     head.type = 'button';
     head.setAttribute('aria-expanded', open ? 'true' : 'false');
     var body = make('span', 'bk-card-body');
-    body.appendChild(make('span', 'bk-card-title', summary.block_name));
-    if (summary.anchor_address) {
-      body.appendChild(make('span', 'bk-card-meta', shortAddress(summary.anchor_address)));
-    }
+    body.appendChild(make('span', 'bk-card-title', summary.site_name));
+    var where = siteAddress(summary);
+    if (where) body.appendChild(make('span', 'bk-card-meta', where));
     head.appendChild(body);
     // The price and the arrow side by side, centred on the card.
     var side = make('span', 'bk-area-side');
     side.appendChild(make('span', 'bk-tier-price',
       soldOut ? 'Sold out online'
-              : plus(summary.price_cents, dearerOnSale(blockRows(blockId), summary.price_cents))));
+              : plus(summary.price_cents, dearerOnSale(siteRows(siteId), summary.price_cents))));
     side.appendChild(make('span', 'bk-area-caret', '\u203A'));
     head.appendChild(side);
-    head.addEventListener('click', function () { openArea(open ? null : blockId, false); });
+    head.addEventListener('click', function () { openArea(open ? null : siteId, false); });
     wrap.appendChild(head);
 
     if (open) {
       var list = make('div', 'bk-area-types');
-      rowsOfArea(blockId).forEach(function (r) {
+      rowsOfArea(siteId).forEach(function (r) {
         list.appendChild(areaTypeOption(r));
         if (r.spots_left <= 0) list.appendChild(soldOutNote(r));
       });
@@ -1133,25 +1253,20 @@
     var input = document.createElement('input');
     input.type = 'radio';
     input.name = 'bk-block';
-    input.value = r.block_id + '|' + r.code;
+    input.value = r.site_id + '|' + r.code;
     input.className = 'bk-radio';
     input.disabled = soldOut;
-    input.checked = !!(state.tier && state.tier.block_id === r.block_id &&
+    input.checked = !!(state.tier && state.tier.site_id === r.site_id &&
                        state.tier.code === r.code && !soldOut);
     input.addEventListener('change', function () { chooseBlock(r); });
 
     var parts = splitLabel(r.label);
     var body = make('span', 'bk-card-body');
     var head = make('span', 'bk-tier-head');
-    head.appendChild(make('span', 'bk-card-title', parts.name));
+    head.appendChild(titleWithTag(parts.name, r, false));
     head.appendChild(make('span', 'bk-tier-price', money(r.price_cents)));
     body.appendChild(head);
     if (parts.detail) body.appendChild(make('span', 'bk-card-meta', parts.detail));
-    if (!soldOut && r.spots_left <= 3) {
-      var facts = make('span', 'bk-tier-facts');
-      facts.appendChild(make('span', 'bk-fact bk-fact-low', r.spots_left + ' left'));
-      body.appendChild(facts);
-    }
     label.appendChild(input);
     label.appendChild(body);
     return label;
@@ -1159,54 +1274,59 @@
 
   // Open one area under "All" (or close them all), and — when it came
   // from the map — bring its card into view.
-  function openArea(blockId, scroll) {
-    state.open = blockId;
-    if (state.tier && state.tier.block_id !== blockId) {
+  function openArea(siteId, scroll) {
+    state.open = siteId;
+    if (state.tier && state.tier.site_id !== siteId) {
       state.tier = null;
-      state.block = null;
+      state.site = null;
       el('bk-details').hidden = true;
       el('bk-extras-step').hidden = true;
     }
     renderBlocks();
-    if (!scroll || !blockId) return;
-    var card = el('bk-blocks').querySelector('.bk-area[data-block-id="' + blockId + '"]');
+    if (!scroll || !siteId) return;
+    var card = el('bk-blocks').querySelector('.bk-area[data-site-id="' + siteId + '"]');
     if (card && card.scrollIntoView) land(card);
   }
 
   function blockCard(r) {
     var soldOut = r.spots_left <= 0;
     var label = make('label', 'bk-card bk-card-tier bk-card-block' + (soldOut ? ' is-soldout' : ''));
-    label.setAttribute('data-block-id', r.block_id);
+    label.setAttribute('data-site-id', r.site_id);
 
     var input = document.createElement('input');
     input.type = 'radio';
     input.name = 'bk-block';
-    input.value = r.block_id;
+    input.value = r.site_id;
     input.className = 'bk-radio';
     input.disabled = soldOut;
-    input.checked = !!(state.block && state.block.block_id === r.block_id && !soldOut);
+    input.checked = !!(state.site && state.site.site_id === r.site_id && !soldOut);
     input.addEventListener('change', function () { chooseBlock(r); });
 
     var body = make('span', 'bk-card-body');
     var head = make('span', 'bk-tier-head');
-    head.appendChild(make('span', 'bk-card-title', r.block_name));
+    head.appendChild(titleWithTag(r.site_name, r, true));
     head.appendChild(make('span', 'bk-tier-price', money(r.price_cents)));
     body.appendChild(head);
-    if (r.anchor_address) {
-      body.appendChild(make('span', 'bk-card-meta', shortAddress(r.anchor_address)));
-    }
-
-    var facts = make('span', 'bk-tier-facts');
-    if (soldOut) {
-      facts.appendChild(make('span', 'bk-fact bk-fact-warn', 'Sold out online'));
-    } else if (r.spots_left <= 3) {
-      facts.appendChild(make('span', 'bk-fact bk-fact-low', r.spots_left + ' left'));
-    }
-    if (facts.childNodes.length) body.appendChild(facts);
+    var where = siteAddress(r);
+    if (where) body.appendChild(make('span', 'bk-card-meta', where));
 
     label.appendChild(input);
     label.appendChild(body);
     return label;
+  }
+
+  // The card's title with its tag in the same row ("Standard  3 LEFT"),
+  // not on a line of its own under the card. Sold out is tagged only where
+  // asked: under "All" the type is already faded and says so beneath.
+  function titleWithTag(title, r, tagSoldOut) {
+    var wrap = make('span', 'bk-title-row');
+    wrap.appendChild(make('span', 'bk-card-title', title));
+    if (r.spots_left <= 0) {
+      if (tagSoldOut) wrap.appendChild(make('span', 'bk-fact bk-fact-warn', 'Sold out online'));
+    } else if (r.spots_left <= 3) {
+      wrap.appendChild(make('span', 'bk-fact bk-fact-low', r.spots_left + ' left'));
+    }
+    return wrap;
   }
 
   // Under a sold-out card, in its own row so it is not faded with the card.
@@ -1401,22 +1521,19 @@
   // A block chosen for the type that is on: that row is what is bought.
   function chooseBlock(tier) {
     if (tier.spots_left <= 0) return;
-    state.open = tier.block_id;
-    state.block = tier;
+    state.open = tier.site_id;
+    state.site = tier;
     state.tier = tier;
     clearError();
     if (state.pins.length) drawMap(el('bk-map'), state.pins);
 
     var parts = splitLabel(tier.label);
-    text(el('bk-summary-tier'), parts.name + ' · ' + tier.block_name);
+    text(el('bk-summary-tier'), parts.name + ' · ' + tier.site_name);
     text(el('bk-summary-price'), money(tier.price_cents));
     text(
       el('bk-summary-event'),
       state.event.name + ' · ' + asDate(state.event.starts_at) +
-      (tier.anchor_address
-        ? ' · ' + shortAddress(tier.anchor_address) +
-          (sitesInBlock(tier.block_id) > 1 ? ' or within 100m' : '')
-        : '')
+      (tier.address ? ' · ' + shortAddress(tier.address) : '')
     );
 
     var arrival = el('bk-summary-arrival');
@@ -1451,8 +1568,8 @@
     var form = el('bk-form');
     var payload = {
       event_id: state.event.id,
-      // The area, not the driveway: the system picks the site within it.
-      block_id: state.tier.block_id,
+      // The driveway they picked, and are promised.
+      property_id: state.tier.site_id,
       tier_code: state.tier.code,
       // The price this page showed. Not what is charged — the database
       // decides that — but checkout refuses if the two differ, so nobody
