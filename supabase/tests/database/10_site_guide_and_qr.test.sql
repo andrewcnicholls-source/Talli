@@ -29,9 +29,9 @@ select is(private.site_slug_base('Gribblehurst Road (test site)', 'x'), 'gribble
 select is(private.site_slug_base('', 'TEST Name'), 'test-name', 'no address: the name');
 
 -- A new site, the way add_site makes one: the trigger fills its slug.
-insert into property (id, host_id, name, address, active)
+insert into property (id, host_id, name, address, active, lat, lng)
 select v.id, (select host_id from property where id = '22222222-2222-2222-2222-222222222222'),
-       v.name, '12 Example Road, Sandringham', true
+       v.name, '12 Example Road, Sandringham', true, -36.8812, 174.7415
   from (values ('a4a4a4a4-0000-4000-8000-000000000001'::uuid, 'TEST A4 one'),
                ('a4a4a4a4-0000-4000-8000-000000000002'::uuid, 'TEST A4 two')) as v(id, name)
  order by v.name;
