@@ -1,10 +1,12 @@
 /* =====================================================================
-   The booking map: a tapped pill shows its area and the three nearest.
+   The booking map: a pill per driveway, bubbles where they overlap.
 
-   Every simple site is its own area, so the map has a pill per house and
-   a tap can land on the wrong one. Tapping a pill shows that area's card
-   first, then the nearest three other areas that have something to sell,
-   in order of distance.
+   A customer books an exact driveway (Andrew, 11 Dec), so the map has a
+   pill per house. Pills that would sit on top of each other at the zoom
+   the map is at are one bubble with a count; tapping it zooms in and
+   lists every driveway in it. Tapping a driveway's own pill shows its
+   card first, then the nearest three others that have something to
+   sell, in order of distance.
 
    Five single-site areas are made here, in a line running north from a
    point well away from the fixture areas (which are further off than any
@@ -18,6 +20,7 @@
 'use strict';
 const { test, expect } = require('./fixtures');
 const { FIX, rest } = require('../lib/stack');
+const { pillOf, ownPill, members, tapPillOf, tapOwnPill } = require('../lib/booking-map');
 
 const NIGHT = FIX.night;
 const HOST = '33333333-3333-4333-8333-3333333333a1';
@@ -89,44 +92,69 @@ async function seriesOf(night) {
   return series.slug;
 }
 
-// A pill is a 0x0 anchor with a pill drawn on it, and at phone width the
-// pills sit on top of each other, so the tap is sent to the pill itself.
-const tapPill = (page, key) => page.locator(
-  `#bk-map .leaflet-marker-icon[title^="${name(key)}"] .bk-map-pill`).dispatchEvent('click');
+const card = (k) => `TEST Map ${k}`;
+const id = (k) => siteId(AREAS.findIndex((a) => a.key === k));
 
 const titles = (page, sel) => page.locator(sel).evaluateAll((els) =>
   els.map((e) => e.querySelector('.bk-card-title').textContent));
 
-test('tapping a pill under a type shows its area, then the nearest three by distance', async ({ page }) => {
+test('driveways whose pills would overlap are one bubble, and tapping it zooms in and lists them', async ({ page }) => {
+  await page.goto(`/events/${await seriesOf(NIGHT)}?night=${NIGHT}`);
+  await page.locator('label.bk-chip', { hasText: 'Standard' }).click();
+  // A to D are 55m apart in a line: at the zoom a whole night is framed
+  // at, A shares a bubble with at least B (how many more depends on the
+  // screen). E has nothing to sell and is in no pill at all.
+  const bubble = pillOf(page, id('A'));
+  await expect(bubble).toHaveCount(1);
+  const inIt = await members(bubble);
+  expect(inIt).toEqual(expect.arrayContaining([id('A'), id('B')]));
+  await expect(bubble.locator('.bk-map-count')).toHaveText(String(inIt.length));
+  await expect(page.locator(`#bk-map .bk-map-pill[data-sites*="${id('E')}"]`)).toHaveCount(0);
+  // Its houses are still marked, each with its own dot.
+  expect(await page.locator('#bk-map .leaflet-overlay-pane path').count()).toBeGreaterThanOrEqual(inIt.length);
+
+  await tapPillOf(page, id('A'));
+  // Every driveway that was in it, to choose from below the map.
+  const cards = '#bk-blocks label.bk-card-block';
+  await expect(page.locator(cards)).toHaveCount(inIt.length);
+  const byId = Object.fromEntries(AREAS.map((a) => [id(a.key), card(a.key)]));
+  expect((await titles(page, cards)).sort()).toEqual(inIt.map((x) => byId[x]).sort());
+  // Nothing is chosen for them: the bubble was not one driveway.
+  await expect(page.locator(`${cards}:has(input:checked)`)).toHaveCount(0);
+  // And zoomed in far enough that each now has its own pill.
+  for (const x of inIt) await expect(ownPill(page, x)).toHaveCount(1);
+});
+
+test('tapping a driveway under a type shows it, then the nearest three by distance', async ({ page }) => {
   await page.goto(`/events/${await seriesOf(NIGHT)}?night=${NIGHT}`);
   await page.locator('label.bk-chip', { hasText: 'Standard' }).click();
   await expect(page.locator('#bk-map .bk-map-pin .bk-map-pill').first()).toBeVisible();
 
-  // From A: B, C, D by distance. Not the fixture areas, which are further
-  // than the third; not E, which has nothing to sell; not in sort order.
-  await tapPill(page, 'A');
+  // From A: B, C, D by distance. Not the fixture driveways, which are
+  // further than the third; not E, which has nothing to sell; not in sort
+  // order.
+  await tapOwnPill(page, id('A'));
   const cards = '#bk-blocks label.bk-card-block';
   await expect(page.locator(cards)).toHaveCount(4);
-  expect(await titles(page, cards)).toEqual([name('A'), name('B'), name('C'), name('D')]);
-  // A has space, so it is chosen, as a tap on its pill was before.
-  await expect(page.locator(`${cards}:has(input:checked) .bk-card-title`)).toHaveText(name('A'));
+  await expect.poll(() => titles(page, cards)).toEqual(['A', 'B', 'C', 'D'].map(card));
+  // A has space, so it is chosen.
+  await expect(page.locator(`${cards}:has(input:checked) .bk-card-title`)).toHaveText(card('A'));
 
   // From D the line runs the other way: C, B, A.
-  await tapPill(page, 'D');
-  expect(await titles(page, cards)).toEqual([name('D'), name('C'), name('B'), name('A')]);
-  await expect(page.locator(`${cards}:has(input:checked) .bk-card-title`)).toHaveText(name('D'));
+  await tapOwnPill(page, id('D'));
+  await expect.poll(() => titles(page, cards)).toEqual(['D', 'C', 'B', 'A'].map(card));
+  await expect(page.locator(`${cards}:has(input:checked) .bk-card-title`)).toHaveText(card('D'));
 });
 
-test('under "All", a tapped area with several types opens and its neighbours stay shut', async ({ page }) => {
+test('under "All", a tapped driveway with several types opens and its neighbours stay shut', async ({ page }) => {
   await page.goto(`/events/${await seriesOf(NIGHT)}?night=${NIGHT}`);
   await expect(page.locator('input[name="bk-type"][value="all"]')).toBeChecked();
   await expect(page.locator('#bk-map .bk-map-pin .bk-map-pill').first()).toBeVisible();
 
-  await tapPill(page, 'A');
+  await tapOwnPill(page, id('A'));
   const areas = page.locator('#bk-blocks .bk-area');
   await expect(areas).toHaveCount(4);
-  expect(await titles(page, '#bk-blocks .bk-area')).toEqual(
-    [name('A'), name('B'), name('C'), name('D')]);
+  await expect.poll(() => titles(page, '#bk-blocks .bk-area')).toEqual(['A', 'B', 'C', 'D'].map(card));
   // A sells two types and is the one open, at both of them.
   await expect(areas.nth(0)).toHaveClass(/is-open/);
   await expect(areas.nth(0).locator('.bk-area-type')).toHaveCount(2);
