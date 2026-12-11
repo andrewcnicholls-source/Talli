@@ -1547,6 +1547,27 @@ else
 fi
 
 # ---------------------------------------------------------------------
+head "The host agreement is the version hosts are recorded as accepting"
+# ---------------------------------------------------------------------
+# save_host_details stamps a version on a host; host-terms.html must show
+# that same version, or a host is recorded as accepting words they never
+# saw. And a host's share is agreed with each host and may change without
+# re-acceptance (Andrew, 12 Dec 2026), so the agreement names no percentage.
+HT=host-terms.html
+AG_MIG="$(grep -l 'function public.save_host_details' supabase/migrations/*.sql | sort | tail -1)"
+AG_VER="$(grep -oE "c_agreement_version constant text := '[^']+'" "$AG_MIG" 2>/dev/null | sed "s/.*'\(.*\)'/\1/")"
+if [ -n "$AG_VER" ] && grep -q "Version $AG_VER\." "$HT"; then
+  pass "$HT shows version $AG_VER, the one save_host_details stamps"
+else
+  fail "$HT and save_host_details ($AG_MIG) disagree on the agreement version ('${AG_VER:-none found}')"
+fi
+if grep -qE '[0-9]+ ?(%|&#37;|per ?cent)' "$HT"; then
+  fail "$HT names a percentage — a host's share belongs in their host record, not the agreement"
+else
+  pass "$HT names no percentage share"
+fi
+
+# ---------------------------------------------------------------------
 head "Edge function TypeScript"
 # ---------------------------------------------------------------------
 # The functions import Stripe from esm.sh and supabase-js from jsr.io, so
