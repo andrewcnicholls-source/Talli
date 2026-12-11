@@ -1,0 +1,6 @@
+# Cloudflare Pages redirects. Old addresses that are live or indexed and
+# must keep landing somewhere.
+
+# The Eden Park guide is now the second half of the Help page.
+/eden-park       /help   301
+/eden-park.html  /help   301

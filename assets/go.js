@@ -204,7 +204,7 @@
       var row = make('div', 'btn-row');
       row.appendChild(helpLink('btn btn-outline'));
       var contact = make('a', 'btn btn-outline', 'Contact us');
-      contact.href = '/contact';
+      contact.href = '/help';
       row.appendChild(contact);
       next.appendChild(row);
       draw([make('p', 'go-done', COPY.checkedIn), next]);

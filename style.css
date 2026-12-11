@@ -3174,8 +3174,10 @@ body.ad-guide-open { overflow: hidden; }
 
 /* ---------- Contact us (homepage, docs/plans/reviews-and-contact.md) ---------- */
 .contact { border-top: 1px solid var(--line); padding-top: 40px; }
-/* On its own page (contact.html) it is the first thing, not a divider. */
+/* On the Help page (help.html) contact comes first, then the Eden Park guide. */
 .contact.contact-page { border-top: 0; padding-top: 56px; }
+.help-guide { border-top: 1px solid var(--line); padding-top: 40px; }
+.help-guide .help-sub { margin-top: 28px; }
 .contact-ways { display: grid; gap: 16px; margin: 18px 0 32px; }
 @media (min-width: 720px) { .contact-ways { grid-template-columns: 1fr 1fr; } }
 .contact-way {

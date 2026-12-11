@@ -3,9 +3,9 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Contact us — Talli Parking, Sandringham</title>
-<meta name="description" content="Get in touch with Talli Parking: email before the night, text on the night, or send us a message.">
-<link rel="canonical" href="https://talli.co.nz/contact">
+<title>Help — Talli Parking</title>
+<meta name="description" content="Contact Talli Parking: email before the night, text on the night, or send a message. Plus the Eden Park guide: walking time, bag policy and the gate map.">
+<link rel="canonical" href="https://talli.co.nz/help">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Poiret+One&family=Jost:wght@300;400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
@@ -25,9 +25,8 @@
       <a href="index.html">Home</a>
       <a href="/events">What's On</a>
       <a href="getting-here.html">Getting Here</a>
-      <a href="book.html">Book &amp; Extras</a>
-      <a href="eden-park.html">Eden Park Guide</a>
-      <a href="contact.html" class="nav-right active">Contact us</a>
+      <a href="book.html">Book</a>
+      <a href="help.html" class="nav-right active">Help</a>
     </nav>
   </div>
 </div>
@@ -93,6 +92,53 @@
   </div>
 </section>
 
+<!-- The Eden Park guide, after the contact details. It was its own page
+     (eden-park.html) until the nav was shortened; _redirects sends
+     /eden-park here. -->
+<section class="wrap tight help-guide" id="eden-park" aria-labelledby="eden-park-title">
+  <div class="section-label">Before you go</div>
+  <h2 id="eden-park-title">Eden Park guide</h2>
+  <p>What to know before you walk in.</p>
+
+
+  <div class="box">
+    <h3>Walking time</h3>
+    <p>Every Talli driveway is a short walk from the Eden Park gates. Your area's page shows how long
+    yours takes — find it in your booking confirmation, or on <a href="getting-here.html">Getting Here</a>.
+    Allow some time to get to your seat.</p>
+  </div>
+
+  <hr class="thin">
+
+  <h3 class="help-sub">Entering Eden Park</h3>
+  <p>Rules can change event to event, so it's always worth a quick check before you head in.</p>
+
+  <div class="steps" style="margin-top:8px;">
+    <div class="box" style="margin-bottom:12px;">
+      <h3>Bag policy</h3>
+      <p>Eden Park allows small bags and soft chilly bins within set size limits, but restricts large bags, coolers and certain other items. Limits vary by event, so check the current conditions of entry for your specific event.</p>
+      <div class="btn-row" style="margin:14px 0 0;">
+        <a class="btn btn-outline" href="https://edenpark.co.nz/conditions-of-entry/" target="_blank" rel="noopener">Conditions of entry →</a>
+      </div>
+    </div>
+
+    <div class="box" style="margin-bottom:12px;">
+      <h3>Gates, seating &amp; stadium map</h3>
+      <p>From Talli, head straight up Sandringham Road towards the stadium. You will be approaching Eden Park from the South-West side.</p>
+      <p>Depending on where your tickets are located, it's best to check which gate you need before you arrive.</p>
+      <div class="btn-row" style="margin:14px 0 0;">
+        <button id="mapToggleBtn" class="btn btn-outline">View Official Stadium Gate Map</button>
+      </div>
+      
+      <!-- Interactive Map Image Container Updated -->
+      <div id="mapEmbedContainer" style="display: none; margin-top: 20px; width: 100%; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; background-color: var(--white);">
+         <img src="assets/eden-park-gate-locations.png" alt="Eden Park Official Gate Map" style="width: 100%; height: auto; display: block;">
+      </div>
+    </div>
+  </div>
+
+</section>
+
 <footer>
   <div class="footer-inner">
     <div>
@@ -105,11 +151,24 @@
     <div>
       Book or ask a question:<br>
       <a href="mailto:bookings@talli.co.nz">bookings@talli.co.nz</a><br>
-      <a href="contact.html">Contact us, or text on the night</a>
+      <a href="help.html">Contact us, or text on the night</a>
     </div>
   </div>
 </footer>
 
 <script src="assets/contact-us.js"></script>
+<script>
+  // Script to toggle the map viewer
+  document.getElementById('mapToggleBtn').addEventListener('click', function() {
+    var container = document.getElementById('mapEmbedContainer');
+    if (container.style.display === 'none') {
+      container.style.display = 'block';
+      this.textContent = 'Hide Stadium Gate Map';
+    } else {
+      container.style.display = 'none';
+      this.textContent = 'View Official Stadium Gate Map';
+    }
+  });
+</script>
 </body>
 </html>

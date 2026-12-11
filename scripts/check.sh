@@ -1433,10 +1433,17 @@ if grep -q '<script src="assets/getting-here.js">' getting-here.html &&
 else
   fail "getting-here.html still states an address of its own, or no longer handles ?block="
 fi
-if ! grep -qi 'walking time from 86 paice' eden-park.html; then
-  pass "the Eden Park guide gives no walk from Paice Ave"
+if grep -q 'id="eden-park"' help.html && ! grep -qi 'walking time from 86 paice' help.html; then
+  pass "the Eden Park guide (on help.html) gives no walk from Paice Ave"
 else
-  fail "eden-park.html still gives the walk from 86 Paice Ave to everyone"
+  fail "help.html has lost the Eden Park guide, or it gives the walk from 86 Paice Ave to everyone"
+fi
+# eden-park.html became part of help.html. The old address is live and
+# indexed, so it must keep landing somewhere.
+if [ ! -e eden-park.html ] && grep -Eq '^/eden-park[[:space:]]+/help[[:space:]]+301' _redirects 2>/dev/null; then
+  pass "/eden-park redirects to /help"
+else
+  fail "/eden-park no longer redirects to /help (_redirects), or eden-park.html is back"
 fi
 
 # ---------------------------------------------------------------------

@@ -53,7 +53,7 @@ test('booked here: checked in, and what happens next', async ({ page }) => {
   await expect(page.locator('#go-checkin')).toBeVisible();
   await expect(page.locator('#go-arrive')).toHaveText(/^Arrive from \d{1,2}:\d{2}(am|pm)\. Earlier is easier\.$/);
   await expect(page.locator('#go-google')).toHaveText('Directions');
-  await expect(page.locator('#go-contact')).toHaveAttribute('href', '/contact');
+  await expect(page.locator('#go-contact')).toHaveAttribute('href', '/help');
 
   // Get help texts Andrew the site, and the plate once one is typed.
   const help = page.locator('#go-help');
@@ -67,7 +67,7 @@ test('booked here: checked in, and what happens next', async ({ page }) => {
   await expect(answer.locator('.go-where')).toContainText('86 Paice Avenue');
   await expect(answer.locator('.go-courtesy')).toHaveText(COURTESY);
   await expect(answer.locator('a.go-help')).toHaveAttribute('href', new RegExp(`^sms:\\+6421347028\\?&body=.*${rego}`));
-  await expect(answer.locator('a[href="/contact"]')).toBeVisible();
+  await expect(answer.locator('a[href="/help"]')).toBeVisible();
   await expect(page.locator('#go-checkin')).toBeHidden();
 });
 
