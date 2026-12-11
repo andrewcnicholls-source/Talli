@@ -87,6 +87,8 @@ function applyRole() {
   el('ad-tab-night').hidden = !op;
   el('ad-tab-insights').hidden = !op;
   el('ad-tab-sites').hidden = !op;
+  el('ad-menu-open').hidden = !op;
+  if (!op) el('ad-menu').hidden = true;
   el('ad-new-open').hidden = !op;
   offerTapToPay(op);
   // Site info is a warden's second tab, and Andrew's too.

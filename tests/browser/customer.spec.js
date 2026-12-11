@@ -16,13 +16,6 @@ const { pillOf, members, tapPillOf } = require('../lib/booking-map');
 const made = [];
 test.afterAll(() => forget(made));
 
-// The fixture berm has no map position of its own. A test can give it one
-// (as in production), and it is put back after.
-const BERM = `property?id=eq.${FIX.berm}`;
-const berm = (on) => rest(BERM, { method: 'PATCH',
-  body: on ? { lat: -36.8801, lng: 174.7449 } : { lat: null, lng: null } });
-test.afterAll(() => berm(false));
-
 // A customer books one exact driveway (Andrew, 11 Dec). The two fixture
 // Gribblehurst driveways are 20m apart, so on the map they are always one
 // bubble: tapping it lists both, and the customer opens the one they want.
@@ -286,14 +279,11 @@ test('booking the second area skips the extras step; 86 Paice Ave still shows it
   await expect(page.locator('#bk-extras-step')).toBeVisible();
 });
 
-// A driveway with no map position of its own is drawn with its area's
-// anchor, in one bubble with it, so it can still be booked from the map.
-test('a driveway with no map position shares its area\u2019s bubble', async ({ page }) => {
-  await berm(false);
+// 84 Paice Ave's berm is next door to 86 Paice Ave: one bubble at every
+// zoom, so tapping it lists both, to book either.
+test('two driveways next door to each other are one bubble that lists both', async ({ page }) => {
   await page.goto(`/events/${await seriesOf(FIX.night)}?night=${FIX.night}`);
   await page.locator('label.bk-chip', { hasText: 'Standard' }).click();
-  // Always together: they are drawn at the same point. (On a phone the
-  // bubble may hold Gribblehurst's driveways too.)
   expect(await members(pillOf(page, FIX.berm))).toEqual(expect.arrayContaining([FIX.paice, FIX.berm]));
   await tapPillOf(page, FIX.berm);
   await expect(page.locator('#bk-blocks label.bk-card-block', { hasText: '84 Paice Ave berm' })).toHaveCount(1);

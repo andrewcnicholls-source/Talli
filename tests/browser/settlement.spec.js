@@ -1,7 +1,7 @@
 /* =====================================================================
    Settlement (plan B7), on a phone, a tablet and a desktop.
 
-   Andrew opens a closed night at the foot of the Sites page, sees each
+   Andrew opens a closed night on the Admin page, sees each
    host's cars and what they are owed, gives the wardens' amount to the
    one warden who worked it, and settles it — then reopens it. With the
    wardens on 0% of both, there is no wardens' section at all, and the
@@ -69,12 +69,13 @@ test.afterEach(async () => {
   night = null;
 });
 
-test('a closed night is settled from the Sites page, by tapping', async ({ page }) => {
+test('a closed night is settled from the Admin page, by tapping', async ({ page }) => {
   page.on('dialog', (d) => d.accept());
   await signedIn(page, 'operator');
   await page.goto('/admin');
   await expect(page.locator('#ad-app')).toBeVisible();
-  await page.click('#ad-tab-sites');
+  await page.click('#ad-menu-open');
+  await page.click('#ad-menu-admin');
 
   const settle = page.locator('#ad-settle');
   await expect(settle).toBeVisible();
@@ -122,7 +123,8 @@ test('with nothing for the wardens there is no wardens’ section, and the night
   await signedIn(page, 'operator');
   await page.goto('/admin');
   await expect(page.locator('#ad-app')).toBeVisible();
-  await page.click('#ad-tab-sites');
+  await page.click('#ad-menu-open');
+  await page.click('#ad-menu-admin');
   await page.selectOption('#ad-settle-night', night);
 
   const card = page.locator('#ad-settle .ad-settle-block', { hasText: 'Gribblehurst (test)' });
@@ -146,5 +148,6 @@ test('a warden is never shown settlement', async ({ page }) => {
   await page.goto('/admin');
   await expect(page.locator('#ad-app')).toBeVisible();
   await expect(page.locator('#ad-tab-sites')).toBeHidden();
+  await expect(page.locator('#ad-menu-open')).toBeHidden();
   await expect(page.locator('#ad-settle')).toBeHidden();
 });

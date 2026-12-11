@@ -953,6 +953,52 @@ footer a { color: var(--blue); }
   letter-spacing: 0.02em;
 }
 .ad-brand span { color: #8FB3E0; }
+.ad-head-left { display: flex; align-items: center; gap: 10px; }
+.ad-menu-wrap { position: relative; }
+.ad-menu-btn {
+  background: rgba(255, 255, 255, 0.12);
+  border: none;
+  color: var(--white);
+  font-size: 1.15rem;
+  width: 40px;
+  height: 40px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.ad-menu-btn[aria-expanded="true"] { background: rgba(255, 255, 255, 0.24); }
+.ad-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 30;
+  min-width: 180px;
+  padding: 6px;
+  background: var(--white);
+  border-radius: 6px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+}
+.ad-menu-item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  font-family: var(--body);
+  font-size: 1rem;
+  color: var(--ink);
+  background: none;
+  border: none;
+  border-radius: 4px;
+  padding: 12px 14px;
+  cursor: pointer;
+}
+.ad-menu-item:hover, .ad-menu-item:focus-visible { background: rgba(0, 0, 0, 0.06); }
+.ad-menu-item.is-on { color: var(--blue-deep); font-weight: 500; }
+.ad-page-title {
+  font-family: var(--display);
+  font-size: 1.4rem;
+  margin: 0;
+  padding: 18px 16px 0;
+  color: var(--blue-deep);
+}
 .ad-refresh {
   background: rgba(255, 255, 255, 0.12);
   border: none;

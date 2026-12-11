@@ -129,7 +129,8 @@ test('a switched-off site has no page', async () => {
   const host = (await rest(`property?id=eq.${FIX.paice}&select=host_id`))[0].host_id;
   const site = (await rest('property', {
     method: 'POST', prefer: 'return=representation',
-    body: { host_id: host, name: 'TEST A4 switched off', address: '999 Nowhere Road, Sandringham (test)', active: false },
+    body: { host_id: host, name: 'TEST A4 switched off', address: '999 Nowhere Road, Sandringham (test)', active: false,
+      lat: -36.8812, lng: 174.7415 },
   }))[0];
   try {
     assert.equal(site.slug, '999nowhere');

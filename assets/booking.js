@@ -903,9 +903,8 @@
       framed.push(at, [2 * EDEN_PARK[0] - at[0], 2 * EDEN_PARK[1] - at[1]]);
       near.push(at);
     });
-    // A driveway with nothing to show for this type is not drawn; one with
-    // no map position of its own is drawn where its area's other driveways
-    // are, so it shares their bubble and is listed when that is tapped.
+    // A driveway with nothing to show for this type is not drawn. Every
+    // site has a position (property_has_a_place).
     var areas = rowsOfType().map(function (r) {
       var at = placeOf(r, pins);
       if (!at) return null;
@@ -927,13 +926,10 @@
     return { areas: areas, framed: framed, near: near };
   }
 
-  // Where a driveway goes on the map: its own position, or else its area's
-  // anchor's (or any other driveway's in its area). Null when neither.
+  // Where a driveway goes on the map. Null only if its pin did not load.
   function placeOf(r, pins) {
     var own = pins.filter(function (p) { return p.site_id === r.site_id; })[0];
-    var near = own || pins.filter(function (p) { return p.block_id === r.block_id && p.is_anchor; })[0] ||
-      pins.filter(function (p) { return p.block_id === r.block_id; })[0];
-    return near ? [Number(near.lat), Number(near.lng)] : null;
+    return own ? [Number(own.lat), Number(own.lng)] : null;
   }
 
   // Pills that would overlap at this zoom become one bubble: how many
@@ -1226,8 +1222,8 @@
           .filter(function (r) { return !!r; });
         if (near.length) picked = near;
       }
-      // A driveway that cannot be put on the map at all is never left
-      // unbookable: it is listed below whatever was picked.
+      // A driveway whose pin did not load is never left unbookable: it is
+      // listed below whatever was picked.
       var unplaced = rows.filter(function (r) {
         return !placeOf(r, state.pins) && picked.indexOf(r) === -1;
       });

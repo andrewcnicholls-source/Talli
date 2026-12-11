@@ -288,6 +288,10 @@ function hostById(id) {
   return data.hosts.filter(function (h) { return h.id === id; })[0] || null;
 }
 
+// Said when the position is left empty: the database refuses a site
+// without one (property_has_a_place), and this says why first.
+var NEEDS_POSITION = 'Every site needs a map position: customers book a driveway by tapping it on the map.';
+
 function positionText(lat, lng) {
   return lat == null || lng == null ? '' : Number(lat).toFixed(6) + ', ' + Number(lng).toFixed(6);
 }
@@ -327,7 +331,7 @@ function detailsSection(box, site) {
   var addressWrap = field(box, 'Address', address);
   var pos = textInput(positionText(site.lat, site.lng), '-36.880692, 174.742279');
   field(box, 'Map position', pos,
-    'Two numbers, or a Google Maps link with them in it. Long-press the driveway in Google Maps to copy them.');
+    'Required. Two numbers, or a Google Maps link with them in it. Long-press the driveway in Google Maps to copy them.');
   attachPlaces(addressWrap, address, pos, null);
 
   var host = pickOrNew(box, 'Host', data.hosts, site.host_id, '+ New host…', 'Who gets paid for this driveway');
@@ -368,7 +372,9 @@ function detailsSection(box, site) {
   var say = errorBox(box);
   box.appendChild(primary('Save details', function () {
     var at = parsePosition(pos.value);
-    if (pos.value.trim() && !at) { say('Couldn’t read a position from that.'); return; }
+    // Every site has a place on the map: customers book it by tapping it.
+    if (!pos.value.trim()) { say(NEEDS_POSITION); return; }
+    if (!at) { say('Couldn’t read a position from that.'); return; }
     var h = host.value();
     var a = area.value();
     if (!h.id && !h.name) { say('Pick a host or name a new one.'); return; }
@@ -378,8 +384,8 @@ function detailsSection(box, site) {
       property_id: site.property_id,
       name: name.value.trim(),
       address: address.value.trim(),
-      lat: at ? at[0] : null,
-      lng: at ? at[1] : null,
+      lat: at[0],
+      lng: at[1],
       walk_minutes: walk.value === '' ? null : Number(walk.value),
       site_guide_url: guide.value.trim(),
       fill_notes: notes.value.trim(),
@@ -955,7 +961,7 @@ function renderNewSite(box) {
   var pos = textInput('', '-36.880692, 174.742279 or a Google Maps link');
   var name = textInput('', 'e.g. 70 Gribblehurst');
   attachPlaces(addressWrap, address, pos, name);
-  field(box, 'Map position', pos);
+  field(box, 'Map position', pos, 'Required: customers book a driveway by tapping it on the map.');
   field(box, 'Site name', name, 'Short: what the warden and the list call it.');
   var host = pickOrNew(box, 'Host', data.hosts, '__new', '+ New host…', 'Who gets paid for this driveway');
   var area = pickOrNew(box, 'Area', data.blocks, data.blocks[0] && data.blocks[0].id,
@@ -973,7 +979,9 @@ function renderNewSite(box) {
   var addBtn = primary('Add site', function () {
     if (busy) return;
     var at = parsePosition(pos.value);
-    if (pos.value.trim() && !at) { say('Couldn’t read a position from that.'); return; }
+    // Every site has a place on the map: customers book it by tapping it.
+    if (!pos.value.trim()) { say(NEEDS_POSITION); return; }
+    if (!at) { say('Couldn’t read a position from that.'); return; }
     var h = host.value();
     var a = area.value();
     if (!name.value.trim() || !address.value.trim()) { say('A name and an address are needed.'); return; }
@@ -983,8 +991,8 @@ function renderNewSite(box) {
     var body = {
       name: name.value.trim(),
       address: address.value.trim(),
-      lat: at ? at[0] : null,
-      lng: at ? at[1] : null,
+      lat: at[0],
+      lng: at[1],
       walk_minutes: walk.value === '' ? null : Number(walk.value),
     };
     if (h.id) body.host_id = h.id; else body.new_host_name = h.name;
