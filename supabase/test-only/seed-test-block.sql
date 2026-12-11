@@ -14,15 +14,36 @@ on conflict (id) do nothing;
 insert into block (name, sort_order) values ('Gribblehurst (test)', 10)
 on conflict (name) do nothing;
 
-insert into property (id, host_id, name, address, walk_minutes, active, block_id)
+-- Every site has a place on the map (property_has_a_place), so each is
+-- inserted with its position: the anchor, and a driveway about 20m along.
+insert into property (id, host_id, name, address, walk_minutes, active, block_id, lat, lng)
 values
   ('22222222-2222-2222-2222-2222222222a1', '11111111-1111-1111-1111-1111111111a1',
    'TEST Gribblehurst anchor', 'Gribblehurst Road, Sandringham, Auckland (test site)', 9, true,
-   (select id from block where name = 'Gribblehurst (test)')),
+   (select id from block where name = 'Gribblehurst (test)'), -36.880692, 174.742279),
   ('22222222-2222-2222-2222-2222222222a2', '11111111-1111-1111-1111-1111111111a2',
    'TEST Gribblehurst neighbour', 'Gribblehurst Road, Sandringham, Auckland (test site 2)', 9, true,
-   (select id from block where name = 'Gribblehurst (test)'))
+   (select id from block where name = 'Gribblehurst (test)'), -36.880780, 174.742480)
 on conflict (id) do nothing;
+
+-- A second driveway in the Paice Ave area, so the tests have an area with
+-- two driveways side by side. The first migration seeded this berm with no
+-- position; 20261212100000_talli_a_site_has_a_place deleted it from both
+-- projects. It is a test fixture from here on, with a place on the map
+-- next door to 86 Paice Ave. Its host is the berm's, from that migration.
+insert into property (id, host_id, name, address, walk_minutes, active, block_id, lat, lng,
+                      access_notes)
+values
+  ('22222222-2222-2222-2222-222222222223', '11111111-1111-1111-1111-111111111112',
+   '84 Paice Ave berm', '84 Paice Avenue, Sandringham, Auckland 1025', 12, true,
+   (select id from block where name = 'Paice Ave'), -36.879580, 174.740990,
+   'Neighbour''s berm. Availability is not guaranteed. Gate sales only.')
+on conflict (id) do nothing;
+insert into property_tier_default (property_id, code, capacity, online)
+values ('22222222-2222-2222-2222-222222222223', 'standard', 2, 2),
+       ('22222222-2222-2222-2222-222222222223', 'priority', 0, 0),
+       ('22222222-2222-2222-2222-222222222223', 'valet', 0, 0)
+on conflict (property_id, code) do nothing;
 
 update block set anchor_property_id = '22222222-2222-2222-2222-2222222222a1'
  where name = 'Gribblehurst (test)';
@@ -68,10 +89,6 @@ select hu.id, b.id from host_user hu, block b
  where hu.email = 'warden.test@example.com' and b.name = 'Gribblehurst (test)'
 on conflict do nothing;
 
--- Positions for the booking page map: Site A stands in for the Gribblehurst
--- anchor, Site B a driveway about 20m along.
-update property set lat = -36.880692, lng = 174.742279 where id = '22222222-2222-2222-2222-2222222222a1';
-update property set lat = -36.880780, lng = 174.742480 where id = '22222222-2222-2222-2222-2222222222a2';
 
 -- Invented bank details for the warden's Site info tab. The real account
 -- is entered on production at release and never written anywhere in this

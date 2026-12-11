@@ -48,12 +48,16 @@ test('a new site goes from an address to on sale at three nights, by tapping', a
   await expect(form).toContainText('A new site');
   await expect(form).toContainText('type the address'); // no Places key here
   await form.getByLabel('Address', { exact: true }).fill(`${tag} Invented Road, Sandringham (test)`);
-  await form.getByLabel('Map position').fill('-36.881200, 174.741500');
   await form.getByLabel('Site name').fill(name);
   await form.getByLabel('New host — name').fill(`TEST B3 host ${tag}`);
   await form.getByLabel('Area', { exact: true }).selectOption('__new');
   await form.getByLabel('New area — name').fill(`TEST B3 area ${tag}`);
   await form.getByLabel('Walk to the venue (minutes)').fill('12');
+  // No position, no site: customers book a driveway by tapping it on the map.
+  await form.getByRole('button', { name: 'Add site' }).click();
+  await expect(form).toContainText('Every site needs a map position');
+  await expect(page.locator('#ad-site-pick')).toHaveValue('__new');
+  await form.getByLabel('Map position').fill('-36.881200, 174.741500');
   await form.getByRole('button', { name: 'Add site' }).click();
 
   await expect(form).toContainText('Usual spaces');
