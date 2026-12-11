@@ -1547,7 +1547,7 @@ else
 fi
 
 # ---------------------------------------------------------------------
-head "The host agreement is the version hosts are recorded as accepting"
+head "The host and customer terms say what Talli has decided"
 # ---------------------------------------------------------------------
 # save_host_details stamps a version on a host; host-terms.html must show
 # that same version, or a host is recorded as accepting words they never
@@ -1565,6 +1565,22 @@ if grep -qE '[0-9]+ ?(%|&#37;|per ?cent)' "$HT"; then
   fail "$HT names a percentage — a host's share belongs in their host record, not the agreement"
 else
   pass "$HT names no percentage share"
+fi
+# Published to back the insurance policy (Andrew, 12 Dec 2026): it names the
+# company, and carries no draft wording or open questions.
+if grep -q "Talli Limited" "$HT" && ! grep -qiE "open question|draft" "$HT"; then
+  pass "$HT names Talli Limited and reads as final"
+else
+  fail "$HT does not name Talli Limited, or still says draft / open question"
+fi
+# The customer terms cover every Talli site, managed or not — never one
+# address. The footer's business address is not part of the terms.
+CT=terms.html
+if ! sed -n '/<header/,/<\/main>/p' "$CT" | grep -qiE "[0-9]+ [A-Z][a-z]+ (Ave|Avenue|Rd|Road|St|Street)" &&
+   grep -q "Managed and Unstaffed Sites" "$CT"; then
+  pass "$CT applies to any Talli site and says which are managed and which are unstaffed"
+else
+  fail "$CT names a specific address, or no longer explains managed and unstaffed sites"
 fi
 
 # ---------------------------------------------------------------------
