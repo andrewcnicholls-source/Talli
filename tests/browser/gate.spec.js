@@ -66,6 +66,7 @@ test('a warden sees their own block and nothing else', async ({ page }) => {
   // Arrivals and Site info only.
   await expect(page.locator('#ad-tab-night')).toBeHidden();
   await expect(page.locator('#ad-tab-sites')).toBeHidden();
+  await expect(page.locator('#ad-menu-open')).toBeHidden();
   await expect(page.locator('#ad-tab-insights')).toBeHidden();
 });
 

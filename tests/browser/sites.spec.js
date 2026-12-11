@@ -36,6 +36,44 @@ async function openSites(page) {
   await expect(page.locator('#ad-site-form')).toContainText('Details');
 }
 
+test('Sites is one site; who may open the screen and what a night paid out are under the menu', async ({ page }) => {
+  await signedIn(page, 'operator');
+  await openSites(page);
+  await expect(page.locator('#ad-pane-sites #ad-people')).toHaveCount(0);
+  await expect(page.locator('#ad-pane-sites #ad-settle')).toHaveCount(0);
+
+  // Admin is not a tab: the bar keeps its five, and they fit on a phone.
+  await expect(page.locator('.ad-tab:visible')).toHaveCount(5);
+  const overflow = await page.locator('.ad-tab:visible').evaluateAll(
+    (tabs) => tabs.filter((t) => t.scrollWidth > t.clientWidth).map((t) => t.textContent));
+  expect(overflow).toEqual([]);
+
+  // The menu opens, and a tap elsewhere or Escape closes it.
+  const menu = page.locator('#ad-menu');
+  await expect(menu).toBeHidden();
+  await page.click('#ad-menu-open');
+  await expect(menu).toBeVisible();
+  await expect(page.locator('#ad-menu-open')).toHaveAttribute('aria-expanded', 'true');
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+  await page.click('#ad-menu-open');
+  await page.locator('#ad-site-form').click({ position: { x: 5, y: 5 } });
+  await expect(menu).toBeHidden();
+
+  await page.click('#ad-menu-open');
+  await page.click('#ad-menu-admin');
+  await expect(menu).toBeHidden();
+  await expect(page.locator('#ad-pane-sites')).toBeHidden();
+  await expect(page.locator('#ad-pane-admin #ad-people')).toBeVisible();
+  await expect(page.locator('#ad-pane-admin #ad-settle')).toBeVisible();
+  await expect(page.locator('.ad-tab.is-on')).toHaveCount(0);
+
+  // And back to working the night from the tab bar.
+  await page.click('#ad-tab-gate');
+  await expect(page.locator('#ad-pane-admin')).toBeHidden();
+  await expect(page.locator('#ad-tab-gate')).toHaveClass(/is-on/);
+});
+
 test('a new site goes from an address to on sale at three nights, by tapping', async ({ page }) => {
   const tag = crypto.randomBytes(3).toString('hex');
   const name = `TEST B3 ${tag}`;

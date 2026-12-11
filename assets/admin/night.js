@@ -239,7 +239,8 @@ export function setScope(value) {
   pickScope();
   renderAll();
   if (state.tab === 'insights') renderInsight();
-  if (state.tab === 'sites') { refillSites(); refillSettle(); }
+  if (state.tab === 'sites') refillSites();
+  if (state.tab === 'admin') refillSettle();
 }
 
 // The night as the selector narrows it: rows, tiers, sites, lost spaces,

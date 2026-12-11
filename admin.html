@@ -57,7 +57,21 @@
 
   <header class="ad-head" id="ad-head">
     <div class="ad-head-top">
-      <span class="ad-brand">talli<span>.</span> gate</span>
+      <!-- The menu: pages that are not part of working a night, so they
+           stay off the tab bar, which has no room on a phone for more.
+           Andrew's alone; a warden is not shown it. -->
+      <div class="ad-head-left">
+        <div class="ad-menu-wrap">
+          <button type="button" class="ad-menu-btn" id="ad-menu-open"
+                  aria-label="Menu" aria-haspopup="true"
+                  aria-expanded="false" aria-controls="ad-menu">☰</button>
+          <div class="ad-menu" id="ad-menu" role="menu" hidden>
+            <button type="button" class="ad-menu-item" id="ad-menu-admin"
+                    role="menuitem">Admin</button>
+          </div>
+        </div>
+        <span class="ad-brand">talli<span>.</span> gate</span>
+      </div>
       <button type="button" class="ad-refresh" id="ad-refresh" aria-label="Refresh">↻</button>
     </div>
     <!-- Arrivals and Site info work the live night, and only that one
@@ -283,6 +297,13 @@
       </div>
     </div>
     <div id="ad-site-form"></div>
+  </section>
+
+  <!-- The Admin page: what is not about any one site — who may open the
+       gate screen, and what each night paid out. Operator only, opened
+       from the menu beside the brand rather than a tab. -->
+  <section id="ad-pane-admin" aria-label="Admin" hidden>
+    <h1 class="ad-page-title">Admin</h1>
     <!-- People (plan B8): who may open the gate screen. Invite a warden
          with their areas, switch an area on or off, deactivate. Operator
          only; filled in by assets/admin/people.js. -->

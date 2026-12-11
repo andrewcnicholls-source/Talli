@@ -1,6 +1,6 @@
 /* Talli Parking — gate screen: people.js
 
-   People (plan B8), on the Sites page, above Settlement. Andrew's alone:
+   People (plan B8), on the Admin page, above Settlement. Andrew's alone:
    every action it calls is operator-only in gate-ops.
 
      Invite  — an email and the areas they may work. Makes an unclaimed

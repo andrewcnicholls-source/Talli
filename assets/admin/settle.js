@@ -1,6 +1,6 @@
 /* Talli Parking — gate screen: settle.js
 
-   Settlement (plan B7), at the foot of the Sites page. Andrew's alone:
+   Settlement (plan B7), on the Admin page, under People. Andrew's alone:
    every action it calls is operator-only in gate-ops.
 
    One night, one card per block:

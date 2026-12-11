@@ -1,7 +1,7 @@
 /* =====================================================================
    People (plan B8), on a phone, a tablet and a desktop.
 
-   Andrew invites a warden from the Sites page with one area, switches a
+   Andrew invites a warden from the Admin page with one area, switches a
    second area on, then deactivates them — by tapping, no SQL. A warden
    is not offered the section at all. The rules themselves are proved in
    the database and functions suites (12_warden_access, warden-access).
@@ -23,7 +23,8 @@ test('a warden is invited, given a second area and switched off, by tapping', as
   await signedIn(page, 'operator');
   await page.goto('/admin');
   await expect(page.locator('#ad-app')).toBeVisible();
-  await page.click('#ad-tab-sites');
+  await page.click('#ad-menu-open');
+  await page.click('#ad-menu-admin');
 
   const people = page.locator('#ad-people');
   await expect(people).toBeVisible();
@@ -65,7 +66,8 @@ test('an invitation with no area says so and makes nothing', async ({ page }) =>
   email = `b8.ui.${crypto.randomBytes(3).toString('hex')}@example.com`;
   await signedIn(page, 'operator');
   await page.goto('/admin');
-  await page.click('#ad-tab-sites');
+  await page.click('#ad-menu-open');
+  await page.click('#ad-menu-admin');
   await page.fill('#ad-people-name', 'No Area');
   await page.fill('#ad-people-email', email);
   await page.locator('#ad-people').getByRole('button', { name: 'Invite' }).click();
@@ -77,7 +79,8 @@ test('an invitation with no name says so and makes nothing', async ({ page }) =>
   email = `b8.ui.${crypto.randomBytes(3).toString('hex')}@example.com`;
   await signedIn(page, 'operator');
   await page.goto('/admin');
-  await page.click('#ad-tab-sites');
+  await page.click('#ad-menu-open');
+  await page.click('#ad-menu-admin');
   await page.fill('#ad-people-email', email);
   await page.locator('#ad-people .ad-people-invite label', { hasText: 'Gribblehurst (test)' }).click();
   await page.locator('#ad-people').getByRole('button', { name: 'Invite' }).click();
@@ -90,5 +93,6 @@ test('a warden is not offered People', async ({ page }) => {
   await page.goto('/admin');
   await expect(page.locator('#ad-app')).toBeVisible();
   await expect(page.locator('#ad-tab-sites')).toBeHidden();
+  await expect(page.locator('#ad-menu-open')).toBeHidden();
   await expect(page.locator('#ad-people')).toBeHidden();
 });
