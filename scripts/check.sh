@@ -1577,7 +1577,7 @@ fi
 # address. The footer's business address is not part of the terms.
 CT=terms.html
 if ! sed -n '/<header/,/<\/main>/p' "$CT" | grep -qiE "[0-9]+ [A-Z][a-z]+ (Ave|Avenue|Rd|Road|St|Street)" &&
-   grep -q "Managed and Unstaffed Sites" "$CT"; then
+   grep -q "Managed Site" "$CT" && grep -q "Unstaffed Site" "$CT"; then
   pass "$CT applies to any Talli site and says which are managed and which are unstaffed"
 else
   fail "$CT names a specific address, or no longer explains managed and unstaffed sites"
