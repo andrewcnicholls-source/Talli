@@ -670,6 +670,8 @@
     state.type = code;
     state.open = defaultSiteId(rowsOfType());
     state.shown = null;
+    // A bubble's zoom was for the last type: back to the whole night.
+    fittedPins = null;
     // A block chosen for another type is no longer the thing being bought.
     if (state.tier) {
       state.tier = null;
@@ -841,12 +843,17 @@
     // the box had no size (the step not yet shown) does not count.
     if (fittedPins === pins) return;
     if (box.clientWidth > 0) fittedPins = pins;
-    var bounds = new g.LatLngBounds();
-    mapModel(pins).framed.forEach(function (pt) { bounds.extend({ lat: pt[0], lng: pt[1] }); });
-    gmap.fitBounds(bounds, { top: 52, left: 40, right: 40, bottom: 24 });
+    var model = mapModel(pins);
+    var boundsOf = function (points) {
+      var bounds = new g.LatLngBounds();
+      points.forEach(function (pt) { bounds.extend({ lat: pt[0], lng: pt[1] }); });
+      return bounds;
+    };
+    var pad = { top: 52, left: 40, right: 40, bottom: 24 };
+    gmap.fitBounds(boundsOf(model.framed), pad);
     g.event.addListenerOnce(gmap, 'idle', function () {
-      if (gmap.getZoom() > 16) gmap.setZoom(16);
-      if (gmap.getZoom() < 14) { gmap.setCenter({ lat: EDEN_PARK[0], lng: EDEN_PARK[1] }); gmap.setZoom(14); }
+      if (gmap.getZoom() < 14) gmap.fitBounds(boundsOf(model.near), pad);
+      else if (gmap.getZoom() > 16) gmap.setZoom(16);
     });
   }
 
@@ -867,7 +874,8 @@
         });
       }
       add(htmlOverlay(b.at, pillClass(b),
-        '<span class="bk-map-pill" title="' + escapeHtml(b.title) + '"' + sitesAttr(b) + '>' + pillHtml(b) + '</span>',
+        '<span class="bk-map-pill" title="' + escapeHtml(b.title) + '"' + sitesAttr(b) + pillStyle(b) + '>' +
+          pillHtml(b) + '</span>',
         function () { tapBubble(b); }));
     });
   }
@@ -882,14 +890,25 @@
   // above it as below). Each pill is that driveway's price, so the map and
   // the cards below it always say the same thing.
   function mapModel(pins) {
+    // The frame takes in every driveway on sale tonight, whichever type
+    // chip is on, so it never depends on the chip it was worked out under
+    // and never leaves a driveway off the edge (Andrew, 12 Dec). If that
+    // much ground around Eden Park is too wide to show, `near` frames
+    // the driveways and the stadium without centring on it.
     var framed = [EDEN_PARK];
+    var near = [EDEN_PARK];
+    pins.forEach(function (p) {
+      var at = [Number(p.lat), Number(p.lng)];
+      if (!isFinite(at[0]) || !isFinite(at[1])) return;
+      framed.push(at, [2 * EDEN_PARK[0] - at[0], 2 * EDEN_PARK[1] - at[1]]);
+      near.push(at);
+    });
     // A driveway with nothing to show for this type is not drawn; one with
     // no map position of its own is drawn where its area's other driveways
     // are, so it shares their bubble and is listed when that is tapped.
     var areas = rowsOfType().map(function (r) {
       var at = placeOf(r, pins);
       if (!at) return null;
-      framed.push(at, [2 * EDEN_PARK[0] - at[0], 2 * EDEN_PARK[1] - at[1]]);
       var a = { site_id: r.site_id, site_name: r.site_name, at: at };
       a.full = r.spots_left <= 0;
       // Something to sell: space online, or a walk-up on the night. The
@@ -905,7 +924,7 @@
         : ' — ' + a.label);
       return a;
     }).filter(Boolean);
-    return { areas: areas, framed: framed };
+    return { areas: areas, framed: framed, near: near };
   }
 
   // Where a driveway goes on the map: its own position, or else its area's
@@ -921,8 +940,17 @@
   // driveways, and the cheapest price among them ("3 · $30+"). Worked out
   // in screen pixels from the zoom alone, so both maps agree. A bubble of
   // one is just that driveway's pill.
+  //
+  // Zoomed in close (a bubble's tap lands here), a few houses that still
+  // overlap are not a bubble any more: their pills are spread side by side
+  // over them, left to right as the houses are, each with its own price
+  // and its house still marked by a dot. Houses next door to each other
+  // never come apart by zooming alone (Andrew, 12 Dec).
   var PILL_W = 60;
   var PILL_H = 30;
+  var SPREAD_ZOOM = 17;   // from this zoom in, overlapping pills spread out
+  var SPREAD_MAX = 4;     // more than this many stay a bubble even so
+  var SPREAD_GAP = 64;    // px between spread pills' centres
 
   function screenPx(at, zoom) {
     var size = 256 * Math.pow(2, zoom);
@@ -943,14 +971,28 @@
       if (b) { b.areas.push(a); return; }
       out.push({ x: px.x, y: px.y, areas: [a] });
     });
-    return out.map(function (b) {
-      if (b.areas.length === 1) {
-        var a = b.areas[0];
-        return { areas: b.areas, at: a.at, full: a.full, chosen: a.chosen, label: a.label, title: a.title };
-      }
+    var single = function (a, at, dx) {
+      return { areas: [a], at: at, dx: dx || 0, full: a.full, chosen: a.chosen,
+               label: a.label, title: a.title };
+    };
+    var spread = [];
+    out.forEach(function (b) {
+      if (b.areas.length === 1) { spread.push(b); return; }
       var lat = 0;
       var lng = 0;
       b.areas.forEach(function (x) { lat += x.at[0]; lng += x.at[1]; });
+      b.mid = [lat / b.areas.length, lng / b.areas.length];
+      if (zoom < SPREAD_ZOOM || b.areas.length > SPREAD_MAX) { spread.push(b); return; }
+      // Left to right as the houses are, then top to bottom.
+      b.areas.slice().sort(function (x, y) { return (x.at[1] - y.at[1]) || (y.at[0] - x.at[0]); })
+        .forEach(function (a, i, all) {
+          spread.push({ areas: [a], at: b.mid, dx: (i - (all.length - 1) / 2) * SPREAD_GAP });
+        });
+    });
+    return spread.map(function (b) {
+      if (b.areas.length === 1) return single(b.areas[0], b.at || b.areas[0].at, b.dx);
+      var lat = b.mid[0] * b.areas.length;
+      var lng = b.mid[1] * b.areas.length;
       var open = b.areas.filter(function (x) { return !x.full; });
       var from = open.length ? Math.min.apply(null, open.map(function (x) { return x.cents; })) : null;
       var dearer = open.some(function (x) { return x.cents > from || x.dearer; });
@@ -979,6 +1021,11 @@
     return ' data-sites="' + escapeHtml(b.areas.map(function (a) { return a.site_id; }).join(',')) + '"';
   }
 
+  // A spread pill sits beside its neighbours, not on its house.
+  function pillStyle(b) {
+    return b.dx ? ' style="left:' + Math.round(b.dx) + 'px"' : '';
+  }
+
   function pillHtml(b) {
     return (b.count ? '<span class="bk-map-count">' + b.count + '</span>' : '') + escapeHtml(b.label);
   }
@@ -1002,8 +1049,11 @@
     }
     renderBlocks();
     zoomTo(b.areas.map(function (a) { return a.at; }));
-    var cards = el('bk-blocks');
-    if (cards && cards.scrollIntoView) land(cards);
+    // The map stays in view, brought up under the top bar, with the
+    // driveways it just listed showing beneath it: zooming and jumping
+    // down to the list at once was jarring (Andrew, 12 Dec).
+    var box = el('bk-map');
+    if (box && box.scrollIntoView) land(box);
   }
 
   function zoomTo(points) {
@@ -1081,10 +1131,10 @@
     map.invalidateSize();
     if (fittedPins !== pins) {
       if (box.clientWidth > 0) fittedPins = pins;
-      map.fitBounds(window.L.latLngBounds(mapModel(pins).framed), {
-        paddingTopLeft: [40, 52], paddingBottomRight: [40, 24], maxZoom: 16,
-      });
-      if (map.getZoom() < 14) map.setView(EDEN_PARK, 14);
+      var model = mapModel(pins);
+      var pad = { paddingTopLeft: [40, 52], paddingBottomRight: [40, 24], maxZoom: 16 };
+      map.fitBounds(window.L.latLngBounds(model.framed), pad);
+      if (map.getZoom() < 14) map.fitBounds(window.L.latLngBounds(model.near), pad);
     }
     paintOsmMap();
   }
@@ -1120,7 +1170,7 @@
       var marker = window.L.marker(b.at, {
         icon: window.L.divIcon({
           className: pillClass(b),
-          html: '<span class="bk-map-pill"' + sitesAttr(b) + '>' + pillHtml(b) + '</span>',
+          html: '<span class="bk-map-pill"' + sitesAttr(b) + pillStyle(b) + '>' + pillHtml(b) + '</span>',
           iconSize: [0, 0],
           iconAnchor: [0, 0],
         }),
@@ -1190,10 +1240,6 @@
         }
       }
       rows = picked.concat(unplaced);
-    }
-
-    if (rows.length > 1) {
-      box.appendChild(make('p', 'bk-card-meta bk-blocks-lead', 'Pick where you\u2019d like to park.'));
     }
 
     rows.forEach(function (r) {

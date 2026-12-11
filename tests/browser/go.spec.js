@@ -52,8 +52,22 @@ test('booked here: checked in, and what happens next', async ({ page }) => {
   await expect(page.locator('h1')).toHaveText('86 Paice Avenue');
   await expect(page.locator('#go-checkin')).toBeVisible();
   await expect(page.locator('#go-arrive')).toHaveText(/^Arrive from \d{1,2}:\d{2}(am|pm)\. Earlier is easier\.$/);
-  await expect(page.locator('#go-google')).toHaveText('Directions');
+  await expect(page.locator('#go-google')).toHaveText('Google Maps');
+  await expect(page.locator('#go-apple')).toHaveText('Apple Maps');
   await expect(page.locator('#go-contact')).toHaveAttribute('href', '/contact');
+  await expect(page.locator('#go-live')).not.toContainText('Come to');
+
+  // One grid: Check in, both maps, Get help and Contact us all the same
+  // width, Check in straight above Contact us; no box round the form.
+  const width = async (sel) => (await page.locator(sel).boundingBox()).width;
+  const checkIn = await page.locator('#go-checkin-submit').boundingBox();
+  const contact = await page.locator('#go-contact').boundingBox();
+  for (const sel of ['#go-google', '#go-apple', '#go-help']) {
+    expect(Math.abs(await width(sel) - contact.width), sel).toBeLessThan(1.5);
+  }
+  expect(Math.abs(checkIn.width - contact.width)).toBeLessThan(1.5);
+  expect(Math.abs(checkIn.x - contact.x)).toBeLessThan(1.5);
+  await expect(page.locator('#go-checkin')).toHaveCSS('border-top-width', '0px');
 
   // Get help texts Andrew the site, and the plate once one is typed.
   const help = page.locator('#go-help');
@@ -69,6 +83,9 @@ test('booked here: checked in, and what happens next', async ({ page }) => {
   await expect(answer.locator('a.go-help')).toHaveAttribute('href', new RegExp(`^sms:\\+6421347028\\?&body=.*${rego}`));
   await expect(answer.locator('a[href="/contact"]')).toBeVisible();
   await expect(page.locator('#go-checkin')).toBeHidden();
+  // Checked in, the directions go with the form: nothing is left orphaned.
+  await expect(page.locator('#go-apple')).toBeHidden();
+  await expect(page.locator('#go-google')).toBeHidden();
 });
 
 test('booked elsewhere: "where have you parked?", and the right pick checks in', async ({ page }) => {

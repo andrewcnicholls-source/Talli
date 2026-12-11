@@ -300,6 +300,72 @@ test('a driveway with no map position shares its area\u2019s bubble', async ({ p
   await expect(page.locator('#bk-blocks label.bk-card-block', { hasText: '86 Paice Ave' })).toHaveCount(1);
 });
 
+// The map is framed on every driveway on sale tonight, whichever chip is
+// on, and changing chip goes back to that frame: no driveway is ever off
+// the edge (Andrew, 12 Dec: it "jumped to the wrong zone").
+test('every driveway is inside the map, whichever chip is on', async ({ page }) => {
+  await page.goto(`/events/${await seriesOf(FIX.night)}?night=${FIX.night}`);
+  const inside = async () => {
+    const map = await page.locator('#bk-map').boundingBox();
+    const pills = page.locator('#bk-map .bk-map-pill');
+    const n = await pills.count();
+    for (let i = 0; i < n; i++) {
+      const p = await pills.nth(i).boundingBox();
+      if (!p || p.x < map.x || p.x + p.width > map.x + map.width ||
+          p.y < map.y || p.y + p.height > map.y + map.height) return false;
+    }
+    return n > 0;
+  };
+  const chips = page.locator('label.bk-chip');
+  for (let i = 0; i < await chips.count(); i++) {
+    await chips.nth(i).click();
+    if (!(await page.locator('#bk-map').isVisible())) continue;
+    await expect.poll(inside, { message: `chip ${i}` }).toBe(true);
+  }
+  // And after a bubble's zoom, the next chip goes back to the whole night.
+  await page.locator('label.bk-chip', { hasText: 'Standard' }).click();
+  await tapPillOf(page, FIX.gribAnchor);
+  await chips.filter({ hasNotText: 'Standard' }).first().click();
+  await chips.filter({ hasText: 'Standard' }).click();
+  await expect.poll(inside).toBe(true);
+});
+
+// Tapping a bubble zooms in with the map kept in view and its driveways
+// listed under it; houses next door, which never come apart by zooming,
+// spread their pills side by side instead of staying a "2" (Andrew, 12 Dec).
+test('a tapped bubble keeps the map in view, and next-door pills spread apart', async ({ page }) => {
+  await page.goto(`/events/${await seriesOf(FIX.night)}?night=${FIX.night}`);
+  await page.locator('label.bk-chip', { hasText: 'Standard' }).click();
+  await expect(pillOf(page, FIX.gribAnchor).locator('.bk-map-count')).toBeVisible();
+  await tapPillOf(page, FIX.gribAnchor);
+
+  // Each Gribblehurst driveway now has its own pill, and they do not overlap.
+  const own = (id) => page.locator(`#bk-map .bk-map-pill[data-sites="${id}"]`);
+  await expect(own(FIX.gribAnchor)).toBeVisible();
+  await expect(own(FIX.gribNeighbour)).toBeVisible();
+  const [a, b] = [await own(FIX.gribAnchor).boundingBox(), await own(FIX.gribNeighbour).boundingBox()];
+  const apart = a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y;
+  expect(apart, 'the two pills sit side by side, not on top of each other').toBe(true);
+
+  // The map is on screen, and so is the first driveway listed under it.
+  await expect.poll(async () => {
+    const view = page.viewportSize();
+    const map = await page.locator('#bk-map').boundingBox();
+    const card = await page.locator('#bk-blocks label.bk-card-block').first().boundingBox();
+    return map.y >= 0 && map.y < view.height / 2 && card.y < view.height;
+  }).toBe(true);
+  await expect(page.locator('#bk-blocks')).not.toContainText('Pick where you');
+  // As wide as the list under it, on every screen; square where that fits.
+  const map = await page.locator('#bk-map').boundingBox();
+  const list = await page.locator('#bk-blocks').boundingBox();
+  expect(Math.abs(map.width - list.width)).toBeLessThan(2);
+  expect(map.height).toBeLessThanOrEqual(map.width + 1);
+
+  // A spread pill picks its own driveway.
+  await own(FIX.gribNeighbour).dispatchEvent('click');
+  await expect(page.locator('#bk-summary-tier')).toContainText('TEST Gribblehurst neighbour');
+});
+
 // With no map to pick from, every driveway of the type is listed on its
 // own, and none of them promises "or a driveway within 100m".
 test('with no map, every driveway is its own card and none says "within 100m"', async ({ page }) => {
